@@ -17,7 +17,8 @@ Paste your Canvas calendar link and Study Helper lists what's due in the next 30
 - **Chapter-level search.** Ranks individual moments inside videos, not just whole videos, and shows the best moment from each.
 - **No account.** The calendar link is saved in your browser. The server uses it to load assignments and does not store it.
 - **Five ranking methods.** TF-IDF, BM25, embeddings, hybrid fusion and a cross-encoder reranker, compared with one command.
-- **Handles vague titles.** "Homework 5" is searched by the topic in its description. If there isn't one, the app asks instead of guessing.
+- **Asks when it isn't sure.** "Homework 5" never triggers a search. The app offers a topic from the description and waits for the student to confirm it.
+- **Knows when to stay quiet.** Things you only turn in, like "Fall 2026 Activity 2" or a syllabus agreement, get no video suggestions. Music, gaming and comedy videos are skipped, and so are results that match too little of the topic.
 - **Learns from votes.** Each video asks "Did this help?" Answers feed the training script and the public [stats page](https://study-helper-dm0s.onrender.com/stats).
 - **Keeps working under failure.** If a model fails it drops to BM25. If the YouTube quota runs out it searches results it has already seen.
 - **Installable.** Add it to your phone or desktop as an app.
@@ -115,7 +116,7 @@ About 30% of queries are held out by a stable hash and never trained on. Votes f
 
 - Only Canvas calendar links over HTTPS are fetched. Redirects are not followed, and size and time are capped.
 - Strict Content Security Policy, cross-site POSTs refused, search limits per visitor and for the whole site.
-- Assignment titles and course names go to YouTube as search queries and are cached for up to 30 days. Untitled work like "Homework 5" uses a few words from its description.
+- Assignment titles and course names go to YouTube as search queries and are cached for up to 30 days. For untitled work like "Homework 5", nothing is sent until the student confirms a topic.
 - Full details: [privacy and terms](https://study-helper-dm0s.onrender.com/privacy).
 - Visits are counted with a random browser ID, stored hashed and unlinked after 90 days. Visitors can opt out, and Global Privacy Control is respected.
 - Labeling is off on the hosted site.

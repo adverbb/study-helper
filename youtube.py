@@ -16,6 +16,9 @@ LABELS = re.compile(  # "Lab 3" and "Linked Lists Lab" are labels, "Unit Circle"
 TERMS = re.compile(r"\b(?:fall|spring|summer|winter|fa|sp|su|wi)[\s-]*(?:20)?\d{2}\b|\b\d{4,}\b", re.I)
 
 
+OFF_TOPIC = {"10", "20", "23"}  # YouTube categories: music, gaming, comedy
+
+
 class QuotaError(ValueError):
     pass
 
@@ -44,6 +47,7 @@ def topic(title, course):
     """Search words without labels like "Lab 3" or codes like "FA2026-96814"."""
     def clean(pattern, text):
         return " ".join(pattern.sub(" ", text).split()).strip(" -:,.")
+    title = re.sub(r"\b(?:fall|spring|summer|winter)\s+20\d\d\b", " ", title, flags=re.I)
     return clean(LABELS, title), clean(TERMS, course)
 
 
@@ -71,7 +75,9 @@ def search(query):
         found = _get("videos", part="snippet,status", id=ids) if ids else []
         videos = [{"id": v["id"], "title": v["snippet"]["title"], "channel": v["snippet"]["channelTitle"],
                    "description": v["snippet"]["description"]}
-                  for v in found if not v.get("status", {}).get("madeForKids")]  # YouTube has extra rules for these
+                  for v in found
+                  if not v.get("status", {}).get("madeForKids")  # YouTube has extra rules for these
+                  and (v["snippet"].get("categoryId") not in OFF_TOPIC or "music" in query.lower())]
     except (KeyError, TypeError, AttributeError):
         raise ValueError("YouTube sent a reply that could not be read. Try again in a minute.") from None
     db.put_search(query, videos)

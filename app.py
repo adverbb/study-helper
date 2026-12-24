@@ -15,7 +15,7 @@ import canvas
 import db
 import rank
 import youtube
-from topics import topic_words
+from topics import is_task, title_topic, topic_words
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("study")
@@ -189,6 +189,10 @@ def assignments():
         items, recent = canvas.fetch(request.form["feed"])
     except (ValueError, OSError) as e:
         return render_template("app.html", items=None, error=str(e))
+    for a in items:
+        a["task"], a["guess"] = is_task(a["title"], a["course"]), None
+        if not a["task"] and not title_topic(youtube.topic(a["title"], "")[0], a["course"]):
+            a["guess"] = topic_words(a["text"], skip=a["course"])  # may be empty; the student confirms it
     count_visit()
     return render_template("app.html", items=items, recent=recent)
 
@@ -216,10 +220,9 @@ def videos():
     subject, class_name = youtube.topic(title, course)
     if request.form.get("typed"):
         subject = title.strip()
-    elif not topic_words(subject, skip=course):  # "Homework 5": look for the topic in the description
-        subject = topic_words(text, skip=course)
-        if not subject:  # a course name alone finds random videos, so ask instead
-            return render_template("videos.html", ask=True, course=course)
+    elif not title_topic(subject, course):  # "Homework 5": offer a guess, but never search on one
+        guess = "" if is_task(title, course) else topic_words(text, skip=course)
+        return render_template("videos.html", ask=True, course=course, guess=guess)
     query = f"{subject} {class_name}".strip()
     # The course finds the right videos. Only the assignment itself picks the chapter.
     full = f"{subject}. {topic_words(text, limit=40, skip=course)}".strip(" .")
@@ -252,6 +255,9 @@ def videos():
             return render_template("videos.html", error=str(e))
     except (ValueError, OSError) as e:
         return render_template("videos.html", error=str(e))
+    if os.getenv("RANKER") == "bm25":  # better to show nothing than a video that shares only one of the topic's words
+        wanted = set(rank._words(title_topic(subject, course) or subject))
+        found = [m for m in found if len(wanted & set(rank._words(m["text"]))) >= min(2, len(wanted))]
     return render_template("videos.html", results=best(full, found), query=full,
                            found=found, labeling=labeling_on(), course=course, search=query)
 
