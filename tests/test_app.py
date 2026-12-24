@@ -127,3 +127,32 @@ def test_hourly_limit(monkeypatch):
 def test_cross_site_posts_are_refused():
     r = web.app.test_client().post("/videos", data={"title": "x"}, headers={"Sec-Fetch-Site": "cross-site"})
     assert r.status_code == 403
+
+
+def moment(video, label, title="Linked Lists: Lab Exercises in C"):
+    return {"video": video, "start": 0, "title": title, "label": label, "text": f"{title}. {label}"}
+
+
+@pytest.mark.parametrize("method", ["keyword", "bm25"])
+def test_topic_beats_filler_words(method):
+    found = [moment("a", "Lab 2: Reverse a list in place"), moment("a", "Lab 1: Build a linked list"),
+             moment("b", "Inserting nodes", "Linked list operations"),
+             moment("c", "Deletion of a node", "Linked list operations")]
+    best = rank.top("Linked Lists. Insert and delete nodes in a linked list", found, method)
+    assert {c["video"] for c in best[:2]} == {"b", "c"}
+    assert len({c["video"] for c in best}) == 3  # one result per video
+
+
+def test_word_forms_match():
+    assert len({rank._stem(w) for w in ("insert", "inserts", "inserting", "insertion", "inserted")}) == 1
+    assert rank._stem("delete") == rank._stem("deletion")
+
+
+def test_search_words_drop_labels_and_codes():
+    assert youtube.topic("Lab 3: Linked Lists", "CMPSCI 122 FA2026-96814") == ("Linked Lists", "CMPSCI 122")
+    assert youtube.topic("Homework 4.2", "Calculus I") == ("", "Calculus I")
+
+
+def test_untitled_homework_still_searches():
+    page = web.app.test_client().post("/videos", data={"title": "Homework 5", "course": "Linked lists"}).data
+    assert b"youtube-nocookie.com/embed/abc" in page
