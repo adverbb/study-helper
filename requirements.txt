@@ -1,0 +1,8 @@
+flask>=3
+requests>=2.31
+icalendar>=5
+scikit-learn>=1.4
+numpy
+fastembed>=0.4
+psycopg[binary]>=3.1
+gunicorn>=22

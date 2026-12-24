@@ -1,0 +1,214 @@
+import json
+import logging
+import os
+import random
+import time
+from collections import defaultdict, deque
+from datetime import datetime, timedelta, timezone
+
+from flask import Flask, abort, g, render_template, request
+
+import canvas
+import db
+import rank
+import youtube
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+log = logging.getLogger("study")
+app = Flask(__name__)
+db.init()
+HOURLY_LIMIT = int(os.getenv("HOURLY_LIMIT", "20"))  # new YouTube searches per visitor
+recent = defaultdict(deque)
+HEADERS = {
+    "Content-Security-Policy": "default-src 'self'; frame-src https://www.youtube-nocookie.com; "
+                               "base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+}
+latencies, counts = deque(maxlen=500), {"requests": 0, "errors": 0, "fallbacks": 0}
+
+
+def labeling_on():
+    """Off by default when hosted, so strangers cannot poison your test set."""
+    return os.getenv("LABELING", "0" if os.getenv("RENDER") else "1") == "1"
+
+
+def visitor():
+    """Render sits behind Cloudflare, which sets this header itself."""
+    return (os.getenv("RENDER") and request.headers.get("CF-Connecting-IP")) or request.remote_addr
+
+
+def over_limit():
+    """One visitor should not be able to spend the whole daily YouTube quota."""
+    now = time.time()
+    for who in [w for w, times in recent.items() if times[-1] < now - 3600]:
+        del recent[who]
+    times = recent[visitor()]
+    while times and times[0] < now - 3600:
+        times.popleft()
+    if len(times) >= HOURLY_LIMIT:
+        return True
+    times.append(now)
+    return False
+
+
+@app.before_request
+def start():
+    g.start = time.perf_counter()
+    if request.method == "POST" and request.headers.get("Sec-Fetch-Site") not in (None, "same-origin"):
+        abort(403)
+
+
+@app.after_request
+def record(response):
+    if request.endpoint == "videos":
+        latencies.append((time.perf_counter() - g.start) * 1000)
+    counts["requests"] += 1
+    counts["errors"] += response.status_code >= 500
+    response.headers.update(HEADERS)
+    if request.endpoint in ("assignments", "videos"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.get("/health")
+def health():
+    db.run("SELECT 1")
+    return {"ok": True}
+
+
+@app.get("/stats")
+def stats():
+    s = sorted(latencies)
+    pick = lambda p: round(s[int(p * (len(s) - 1))]) if s else None
+    return {**counts, "search_p50_ms": pick(0.5), "search_p95_ms": pick(0.95)}
+
+
+@app.get("/")
+def home():
+    return render_template("landing.html")
+
+
+@app.get("/app")
+def tool():
+    return render_template("app.html", items=None)
+
+
+@app.get("/sw.js")
+def service_worker():
+    return app.send_static_file("sw.js")  # served from / so it covers the whole site
+
+
+@app.get("/offline")
+def offline():
+    return render_template("message.html", heading="You're offline",
+                           text="Study Helper needs a connection to load assignments and videos.")
+
+
+@app.errorhandler(404)
+def missing(_):
+    return render_template("message.html", heading="Page not found",
+                           text="That address doesn't lead anywhere.", link=True), 404
+
+
+@app.errorhandler(500)
+def broken(_):
+    return render_template("message.html", heading="Something broke",
+                           text="The error was logged. Try again in a minute.", link=True), 500
+
+
+@app.get("/demo")
+def demo():
+    now = datetime.now(timezone.utc)
+    samples = [("Linked Lists Lab", "Data Structures", "Insert and delete nodes in a linked list"),
+               ("Chain Rule Homework", "Calculus I", "Differentiate composite functions")]
+    items = [{"title": t, "course": c, "text": x, "due": now + timedelta(days=n + 2)}
+             for n, (t, c, x) in enumerate(samples)]
+    return render_template("app.html", items=items, demo=True)
+
+
+@app.post("/assignments")
+def assignments():
+    try:
+        items = canvas.fetch(request.form["feed"])
+    except (ValueError, OSError) as e:
+        return render_template("app.html", items=None, error=str(e))
+    return render_template("app.html", items=items)
+
+
+def best(query, candidates):
+    method = os.getenv("RANKER", "hybrid")
+    try:
+        return rank.top(query, candidates, method)
+    except Exception:  # model missing or out of memory: stay up with BM25
+        log.exception("ranker %s failed", method)
+        counts["fallbacks"] += 1
+        return rank.top(query, candidates, "bm25")
+
+
+def remember(found):
+    try:
+        db.put_moments(found, rank.embed([m["text"] for m in found]))
+    except Exception:
+        log.exception("could not store embeddings")
+
+
+@app.post("/videos")
+def videos():
+    title, course, text = (request.form.get(k, "")[:1500] for k in ("title", "course", "text"))
+    query = f"{title} {course}".strip()
+    full = f"{query}. {text}"
+    db.purge()
+    try:
+        if not os.getenv("YOUTUBE_API_KEY"):
+            raise ValueError("Set YOUTUBE_API_KEY first (see README).")
+        fresh = db.get_search(query) is None
+        if fresh and over_limit():
+            return render_template("videos.html", results=[],
+                                   error="You've hit the hourly search limit. Try again later."), 429
+        found = rank.moments(youtube.search(query))
+        if fresh and found:
+            if os.getenv("RANKER") == "bm25":
+                db.put_moments(found, [[0.0] * db.DIM] * len(found))  # text only
+            else:
+                remember(found)
+    except youtube.QuotaError as e:
+        try:  # search everything seen before
+            if os.getenv("RANKER") == "bm25":
+                stored = db.all_moments()
+                found = rank.top(full, stored, "bm25", k=40)
+            else:
+                found = db.nearest(rank.embed([full])[0])
+        except Exception:
+            log.exception("fallback search failed")
+            found = []
+        if not found:
+            return render_template("videos.html", error=str(e), results=[])
+    except (ValueError, OSError) as e:
+        return render_template("videos.html", error=str(e), results=[])
+    return render_template("videos.html", results=best(full, found), query=full,
+                           found=found, labeling=labeling_on())
+
+
+@app.post("/label")
+def label():
+    """Show every candidate, shuffled, so the test set does not favor any ranker."""
+    if not labeling_on():
+        abort(404)
+    query, found = request.form["query"], json.loads(request.form["candidates"])
+    random.shuffle(found)
+    return render_template("label.html", query=query, found=found)
+
+
+@app.post("/label/save")
+def label_save():
+    if not labeling_on():
+        abort(404)
+    found = json.loads(request.form["candidates"])
+    db.save_label(request.form["query"], found, request.form.getlist("relevant"))
+    return render_template("message.html", heading="Saved",
+                           text=f"{len(db.labels())} assignments labeled so far. You can close this tab.")
+
+
+if __name__ == "__main__":
+    app.run(port=5000)
