@@ -17,7 +17,8 @@
 {% endif %}
 {% if error %}<p class="err" role="alert">{{ error }}</p>{% endif %}
 {% if items is not none %}
-  {% if not items %}<p>No assignments due in the next 30 days.</p>{% endif %}
+  {% if not items %}<p>Your link works, but it has no assignments from the last 60 days or the next 30. <a href="/demo">Try the demo</a></p>{% endif %}
+  {% if recent %}<p>Nothing is due in the next 30 days. These were due recently.</p>{% endif %}
   {% for a in items %}
   <article>
     <h3>{{ a.title }}</h3>
