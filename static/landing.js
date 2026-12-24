@@ -20,7 +20,7 @@ const find = s => player.querySelector(s);
 const [track, names, clock, now, total] = ['.track', '.names', '.clock', '.now', '.total'].map(find);
 const picks = [...player.querySelectorAll('.picks button')];
 const time = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-let frame, timer, position = 0;
+let frame, timer, autoplay, position = 0, width = innerWidth;
 
 function show(index, animate = !still) {
   cancelAnimationFrame(frame);
@@ -46,6 +46,7 @@ function show(index, animate = !still) {
   const target = chapters[hit][0];
   const from = position * length;
   const place = s => {
+    position = s / length;
     clock.textContent = time(s);
     const at = chapters.findLastIndex(([start]) => start <= s);
     const end = chapters[at + 1]?.[0] ?? length;
@@ -54,7 +55,6 @@ function show(index, animate = !still) {
     if (now.textContent !== chapters[at][1]) now.textContent = chapters[at][1];
   };
   const land = () => {
-    position = target / length;
     place(target);
     bars[hit].classList.add('lit');
     items[hit].className = 'hit';
@@ -69,15 +69,19 @@ function show(index, animate = !still) {
   frame = requestAnimationFrame(step);
 }
 
-picks.forEach((button, i) => button.addEventListener('click', () => { clearInterval(timer); show(i); }));
+picks.forEach((button, i) => button.addEventListener('click', () => { clearInterval(timer); autoplay?.disconnect(); show(i); }));
 let current = 0;
-addEventListener('resize', () => show(picks.findIndex(b => b.getAttribute('aria-pressed') === 'true'), false));
+addEventListener('resize', () => {
+  if (innerWidth === width) return; // phone address bars change only the height
+  width = innerWidth;
+  show(picks.findIndex(b => b.getAttribute('aria-pressed') === 'true'), false);
+});
 show(0, false);
 if (!still) {
   // Play each example once when the player appears, then rest on the first.
-  new IntersectionObserver(([e], watcher) => {
+  autoplay = new IntersectionObserver(([e]) => {
     if (!e.isIntersecting) return;
-    watcher.disconnect();
+    autoplay.disconnect();
     position = 0;
     show(0);
     let left = EXAMPLES.length;
@@ -86,12 +90,13 @@ if (!still) {
       show(current);
       if (--left === 0) clearInterval(timer);
     }, 3800);
-  }, { threshold: 0.4 }).observe(player);
+  }, { threshold: 0.4 });
+  autoplay.observe(player);
 }
 
 // Scroll story: the whole lecture zooms into the one part you need.
 const story = document.getElementById('story');
-if (!still) {
+if (!still && innerHeight > 320) {
   story.classList.add('run');
   const update = () => {
     const box = story.getBoundingClientRect();

@@ -50,6 +50,7 @@ document.addEventListener('submit', async e => {
     out.textContent = 'No connection. Check your internet and try again.';
   } finally {
     button.disabled = false;
+    if (document.activeElement === document.body) button.focus({ preventScroll: true });
   }
 });
 
