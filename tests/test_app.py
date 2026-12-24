@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import requests
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
 os.environ["SQLITE_PATH"] = "/tmp/study-test.db"
@@ -40,6 +41,7 @@ def fakes(monkeypatch):
     monkeypatch.setenv("YOUTUBE_API_KEY", "x")
     monkeypatch.setenv("LABELING", "1")
     web.recent.clear()
+    web.spent.clear()
     for table in ("searches", "moments", "labels"):
         db.run(f"DELETE FROM {table}")
 
@@ -129,6 +131,23 @@ def test_cross_site_posts_are_refused():
     assert r.status_code == 403
 
 
+class Reply:
+    """Stands in for a streamed requests response."""
+    status_code = 200
+
+    def __init__(self, body):
+        self.body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        pass
+
+    def iter_content(self, size):
+        return (self.body[i:i + size] for i in range(0, len(self.body), size))
+
+
 def moment(video, label, title="Linked Lists: Lab Exercises in C"):
     return {"video": video, "start": 0, "title": title, "label": label, "text": f"{title}. {label}"}
 
@@ -213,9 +232,96 @@ def test_between_terms_shows_recent_assignments(monkeypatch):
     items, recent = canvas.upcoming_or_recent(feed(-10, 5))
     assert not recent and [a["title"] for a in items] == ["Work 5"]
 
-    class Reply:
-        status_code, content = 200, feed(-10)
-    monkeypatch.setattr(canvas.requests, "get", lambda *a, **k: Reply)
+    monkeypatch.setattr(canvas.requests, "get", lambda *a, **k: Reply(feed(-10)))
     page = web.app.test_client().post("/assignments", data={
         "feed": "https://x.instructure.com/feeds/calendars/a.ics"}).data
     assert b"These were due recently" in page and b"Work -10" in page
+
+
+@pytest.mark.parametrize("path", ["/", "/app", "/demo", "/privacy", "/offline"])
+def test_pages_work_under_the_content_security_policy(path):
+    page = web.app.test_client().get(path).data.decode()
+    assert 'style="' not in page and "<style" not in page  # blocked by the policy
+    assert all("src=" in tag for tag in re.findall(r"<script[^>]*>", page))
+
+
+@pytest.mark.parametrize("url", [
+    "https://evil.example\\@x.instructure.com/feeds/calendars/a.ics",
+    "https://x.instructure.com@evil.example/feeds/calendars/a.ics",
+    "https://x.instructure.com:8443/feeds/calendars/a.ics",
+    "https://evil.example/?x.instructure.com/feeds/calendars/a.ics",
+    "http://x.instructure.com/feeds/calendars/a.ics"])
+def test_only_real_canvas_links_are_fetched(url):
+    with pytest.raises(ValueError):
+        canvas.check_url(url)
+    canvas.check_url("https://coc.instructure.com/feeds/calendars/user_aB3.ics")
+
+
+def test_connection_errors_never_show_the_api_key(monkeypatch):
+    monkeypatch.undo()
+    monkeypatch.setenv("YOUTUBE_API_KEY", "SECRET")
+
+    def fail(url, params, **_):
+        raise requests.ConnectionError(f"{url}?key={params['key']}")
+    monkeypatch.setattr(youtube.requests, "get", fail)
+    page = web.app.test_client().post("/videos", data={"title": "Stoichiometry"}).data
+    assert b"Could not reach YouTube" in page and b"SECRET" not in page
+
+
+def test_huge_calendar_is_refused(monkeypatch):
+    monkeypatch.setattr(canvas, "MAX_BYTES", 1000)
+    monkeypatch.setattr(canvas.requests, "get", lambda *a, **k: Reply(b"x" * 100_000))
+    with pytest.raises(ValueError, match="too large"):
+        canvas.fetch("https://x.instructure.com/feeds/calendars/a.ics")
+
+
+def test_bad_events_do_not_lose_the_calendar():
+    due = f"{datetime.now(timezone.utc) + timedelta(days=2):%Y%m%dT%H%M%S}"
+    starts = [f"DTSTART:{due}Z", f"DTSTART:{due}", f"DTSTART;TZID=Nowhere/Fake:{due}", "DTSTART:garbage",
+              f"DTSTART:{due}Z\r\nDTSTART:{due}Z"]
+    events = "".join(f"BEGIN:VEVENT\r\nUID:event-assignment-{i}\r\n{s}\r\nSUMMARY:Work {i} [CS]\r\nEND:VEVENT\r\n"
+                     for i, s in enumerate(starts))
+    titles = {a["title"] for a in canvas.parse(f"BEGIN:VCALENDAR\r\nVERSION:2.0\r\n{events}END:VCALENDAR\r\n".encode())}
+    assert {"Work 0", "Work 1"} <= titles
+    with pytest.raises(ValueError):
+        canvas.parse(b"<html>not a calendar</html>")
+
+
+@pytest.mark.parametrize("reply", [None, [], [{}], [{"id": None}]])
+def test_odd_youtube_replies_are_not_a_crash(monkeypatch, reply):
+    monkeypatch.undo()
+    monkeypatch.setenv("YOUTUBE_API_KEY", "x")
+    monkeypatch.setattr(youtube.requests, "get", lambda *a, **k: type(
+        "R", (), {"status_code": 200, "json": lambda self: {"items": reply}})())
+    assert web.app.test_client().post("/videos", data={"title": f"Osmosis {reply}"}).status_code == 200
+
+
+def test_site_wide_limit(monkeypatch):
+    monkeypatch.setattr(web, "SITE_LIMIT", 1)
+    client = web.app.test_client()
+    client.post("/videos", data={"title": "Recursion"})
+    page = client.post("/videos", data={"title": "Osmosis"}).data
+    assert len(web.spent) == 1 and b"start=" in page  # falls back to saved results
+
+
+@pytest.mark.parametrize("title, course, text, query", [
+    ("Lab Report 5", "PHYS 220", "Hooke's law and spring constants.", "Hooke's law spring constants PHYS 220"),
+    ("Unit Circle", "MATH 102", "", "Unit Circle MATH 102"),
+    ("Lab Safety", "CHEM 201", "", "Lab Safety CHEM 201"),
+    ("Quiz 3", "SPAN 101", "El pretérito y el imperfecto", "pretérito imperfecto SPAN 101"),
+    ("Section 3.4-3.6", "MATH 211", "Access MyLab Math through the left navigation. Unlimited attempts.", None)])
+def test_messy_titles(monkeypatch, title, course, text, query):
+    asked = []
+    monkeypatch.setattr(youtube, "search", lambda q: asked.append(q) or [VIDEO])
+    web.app.test_client().post("/videos", data={"title": title, "course": course, "text": text})
+    assert asked == ([query] if query else [])
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("Intro 0:00\nPower rule (2:15)", [(0, "Intro"), (135, "Power rule")]),
+    ("1. 0:00 Intro\n2. 1:02:03 Practice", [(0, "Intro"), (3723, "Practice")]),
+    ("0:00 - 2:15 Intro\n[2:15] Limits", [(0, "Intro"), (135, "Limits")]),
+    ("7:30 PM ET live every Monday", []),
+    ("Live at 7:30", [])])
+def test_chapter_formats(text, expected):
+    assert [(c["start"], c["label"]) for c in youtube.chapters(text)] == expected
