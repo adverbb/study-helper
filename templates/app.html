@@ -5,6 +5,7 @@
 <h1>{{ "Demo assignments" if demo else "My assignments" }}</h1>
 {% if demo %}
 <p>These are sample assignments. <a href="/app">Use your own Canvas calendar</a></p>
+<p><small>By continuing, you agree to the <a href="/privacy">privacy policy and terms</a> and the <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>.</small></p>
 {% else %}
 {% if items is none %}
 <ol><li>In Canvas, open <b>Calendar</b>.</li><li>Click <b>Calendar Feed</b> and copy the link.</li><li>Paste it here.</li></ol>
@@ -13,6 +14,7 @@
   <input name="feed" id="feed" required autocomplete="off" placeholder="Paste your calendar feed link" aria-label="Calendar feed link">
   <button class="go">Show my assignments</button>
 </form>
+<p><small>By continuing, you agree to the <a href="/privacy">privacy policy and terms</a> and the <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>.</small></p>
 <p><small>Your link is saved only in this browser.</small> <button type="button" id="forget">Forget my link</button></p>
 {% endif %}
 {% if error %}<p class="err" role="alert">{{ error }}</p>{% endif %}
