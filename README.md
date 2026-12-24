@@ -49,6 +49,26 @@ flowchart LR
 
 **Stack:** Python, Flask, scikit-learn, FastEmbed, SQLite or Postgres with pgvector, GitHub Actions, Render.
 
+## Performance
+
+Each row compares the current code with the first version of the same step. Percentages are rounded down.
+
+| Change | Before | After | Result |
+| --- | --- | --- | --- |
+| Cache repeat searches (live site) | 906 ms | 164 ms | **80% less waiting** |
+| Read the query once per ranking, not once per chapter | 24 ms | 5 ms | **75%+ less time** |
+| Save chapters in one transaction | 450 ms | 20 ms | **90%+ less time** |
+| Consider 25 videos per search, not 8 | 8 videos | 25 videos | **3x the choices, same API quota** |
+
+<details>
+<summary>How these were measured</summary>
+
+- **Repeat searches:** 5 topics on the live free-tier site on December 23, 2026, one new search and three repeats each, medians, timed in the browser. A small sample, so treat it as a rough figure.
+- **Ranking and saving:** `python benchmark.py`, 375 generated chapters, a 150-word assignment, median of 15 runs on SQLite. Times vary by machine.
+- **Not measured yet:** search quality. These numbers are about speed. Recall@3 and MRR will go here once enough real assignments are labeled.
+
+</details>
+
 ## Run it locally
 
 1. In [Google Cloud Console](https://console.cloud.google.com), enable **YouTube Data API v3** and create an API key.
@@ -105,6 +125,6 @@ CI runs the suite on SQLite and on Postgres with pgvector. `/health` and `/stats
 
 ## Status
 
-Early version. No benchmark numbers yet: the labeled set is still being built, and testing against live Canvas feeds is in progress.
+Early version. No search-quality numbers yet: the labeled set is still being built, and testing against live Canvas feeds is in progress.
 
 Not affiliated with Instructure or YouTube.

@@ -72,13 +72,14 @@ def bm25(query, texts, k1=1.5, b=0.75):
     docs = [Counter(_words(t)) for t in texts]
     average = sum(sum(d.values()) for d in docs) / len(docs) or 1
     df = Counter(w for d in docs for w in d)
+    terms = set(_words(query))  # once, not once per chapter
     scores = []
     for d in docs:
         length = sum(d.values())
         scores.append(sum(
             math.log(1 + (len(docs) - df[w] + 0.5) / (df[w] + 0.5))
             * d[w] * (k1 + 1) / (d[w] + k1 * (1 - b + b * length / average))
-            for w in set(_words(query)) if w in d))
+            for w in terms if w in d))
     return np.array(scores)
 
 
