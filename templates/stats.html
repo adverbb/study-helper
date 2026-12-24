@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Stats · Study Helper{% endblock %}
+{% block main %}
+<main class="wrap narrow">
+<h1>Stats</h1>
+<p>Real numbers from this site. People are counted once a week per browser, only when they load their own Canvas calendar or search from the app. The demo isn't counted.</p>
+{% if not lasting %}<p class="soft">Counts currently reset whenever the server restarts.</p>{% endif %}
+<dl class="figures">
+  <div><dt>People this week</dt><dd>{{ people }}</dd></div>
+  <div><dt>Back from last week</dt><dd>{{ returned }}</dd></div>
+  <div><dt>Searches this week</dt><dd>{{ searches }}</dd></div>
+  <div><dt>Said the first video helped</dt><dd>{% if first_votes >= 10 %}{{ (100 * first_yes / first_votes)|round|int }}%{% else %}–{% endif %}</dd>
+    <small>{% if first_votes >= 10 %}{{ first_votes }} votes{% else %}Shown after 10 votes, {{ first_votes }} so far{% endif %}</small></div>
+</dl>
+{% if weeks %}
+<div class="scroll"><table>
+  <thead><tr><th scope="col">Week of</th><th scope="col">People</th><th scope="col">Searches</th><th scope="col">Helpful votes</th></tr></thead>
+  <tbody>{% for week, n, s, yes, total in weeks %}<tr><th scope="row">{{ week }}</th><td>{{ n }}</td><td>{{ s }}</td><td>{{ yes }} of {{ total }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% else %}<p>Nobody has been counted yet.</p>{% endif %}
+<p><label class="pick"><input type="checkbox" id="nocount"> Don't count this browser</label></p>
+<p><small>One person on two devices counts as two. <a href="/privacy">How counting works</a></small></p>
+</main>
+{% endblock %}

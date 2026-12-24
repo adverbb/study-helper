@@ -8,6 +8,8 @@
 <iframe loading="lazy" allow="fullscreen" referrerpolicy="strict-origin-when-cross-origin"
   src="https://www.youtube-nocookie.com/embed/{{ r.video }}?start={{ r.start }}" title="{{ r.title }}"></iframe>
 <p><b>{{ r.title }}</b><br><small>{{ r.channel }}{% if r.label %} · starts at {{ r.start|clock }}, {{ r.label }}{% endif %}</small></p>
+{% if search %}<div class="vote" role="group" aria-label="Did this help?" data-query="{{ search }}" data-moment="{{ r.video }}:{{ r.start }}" data-position="{{ loop.index }}">
+<span>Did this help?</span><button type="button" value="1" aria-pressed="false">Yes</button><button type="button" value="0" aria-pressed="false">No</button></div>{% endif %}
 </div>
 {% endfor %}
 </div>{% endif %}
