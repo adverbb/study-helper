@@ -120,8 +120,8 @@ def test_unknown_page():
 def test_hourly_limit(monkeypatch):
     monkeypatch.setattr(web, "HOURLY_LIMIT", 1)
     client = web.app.test_client()
-    assert client.post("/videos", data={"title": "one"}).status_code == 200
-    assert client.post("/videos", data={"title": "two"}).status_code == 429
+    assert client.post("/videos", data={"title": "Recursion"}).status_code == 200
+    assert client.post("/videos", data={"title": "Hash tables"}).status_code == 429
 
 
 def test_cross_site_posts_are_refused():
@@ -153,9 +153,51 @@ def test_search_words_drop_labels_and_codes():
     assert youtube.topic("Homework 4.2", "Calculus I") == ("", "Calculus I")
 
 
-def test_untitled_homework_still_searches():
-    page = web.app.test_client().post("/videos", data={"title": "Homework 5", "course": "Linked lists"}).data
-    assert b"youtube-nocookie.com/embed/abc" in page
+def test_vague_title_uses_the_description(monkeypatch):
+    asked = []
+    monkeypatch.setattr(youtube, "search", lambda q: asked.append(q) or [VIDEO])
+    client = web.app.test_client()
+    client.post("/videos", data={"title": "Homework 5", "course": "Calculus I",
+                                 "text": "Complete problems 1-10 on the chain rule. Submit as a PDF by Friday."})
+    client.post("/videos", data={"title": "Linked Lists Lab", "course": "CS", "text": "Submit on Canvas"})
+    assert asked == ["chain rule Calculus I", "Linked Lists CS"]
+
+
+def test_no_topic_asks_instead_of_searching(monkeypatch):
+    monkeypatch.setattr(youtube, "search", lambda q: pytest.fail("spent quota on a guess"))
+    page = web.app.test_client().post("/videos", data={
+        "title": "Homework 5", "course": "Calculus I", "text": "See the attached PDF."}).data
+    assert b"Type the topic" in page and b"iframe" not in page
+
+
+def test_typed_topic_is_used_as_is(monkeypatch):
+    asked = []
+    monkeypatch.setattr(youtube, "search", lambda q: asked.append(q) or [VIDEO])
+    web.app.test_client().post("/videos", data={"title": "C", "course": "CS 1", "typed": "1"})
+    web.app.test_client().post("/videos", data={"title": "AI Essay", "course": "ENGL"})
+    assert asked == ["C CS 1", "AI Essay ENGL"]
+
+
+def test_kids_videos_are_skipped(monkeypatch):
+    monkeypatch.undo()
+    def item(i, kids):
+        return {"id": i, "status": {"madeForKids": kids},
+                "snippet": {"title": i, "channelTitle": "c", "description": ""}}
+    replies = {"search": [{"id": {"videoId": "a"}}, {"id": {"videoId": "b"}}],
+               "videos": [item("a", True), item("b", False)]}
+    monkeypatch.setattr(youtube, "_get", lambda path, **k: replies[path])
+    db.run("DELETE FROM searches")
+    assert [v["id"] for v in youtube.search("kids check")] == ["b"]
+
+
+def test_privacy_page_has_what_youtube_requires():
+    client = web.app.test_client()
+    page = client.get("/privacy").data
+    for needed in (b"YouTube API Services", b"https://www.google.com/policies/privacy",
+                   b"https://www.youtube.com/t/terms", b"agree to this page and to be bound"):
+        assert needed in page
+    for path in ("/", "/app", "/demo"):
+        assert b'href="/privacy"' in client.get(path).data
 
 
 def test_between_terms_shows_recent_assignments(monkeypatch):
