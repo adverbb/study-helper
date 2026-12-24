@@ -18,6 +18,7 @@ Paste your Canvas calendar link and Study Helper lists what's due in the next 30
 - **No account.** The calendar link is saved in your browser. The server uses it to load assignments and does not store it.
 - **Five ranking methods.** TF-IDF, BM25, embeddings, hybrid fusion and a cross-encoder reranker, compared with one command.
 - **Handles vague titles.** "Homework 5" is searched by the topic in its description. If there isn't one, the app asks instead of guessing.
+- **Learns from votes.** Each video asks "Did this help?" Answers feed the training script and the public [stats page](https://study-helper-dm0s.onrender.com/stats).
 - **Keeps working under failure.** If a model fails it drops to BM25. If the YouTube quota runs out it searches results it has already seen.
 - **Installable.** Add it to your phone or desktop as an app.
 
@@ -91,7 +92,7 @@ New > Blueprint > pick this repo, then enter `YOUTUBE_API_KEY`. The rest comes f
 | --- | --- |
 | `YOUTUBE_API_KEY` | Required for video search |
 | `CANVAS_HOST` | Only if your school's Canvas is not on `instructure.com` |
-| `DATABASE_URL` | Postgres with pgvector. Empty means SQLite, which resets on redeploy |
+| `DATABASE_URL` | Postgres with pgvector, such as Neon. Empty means SQLite, which resets on every restart, including votes and visit counts |
 | `RANKER` | Ranking method, see above |
 | `HOURLY_LIMIT`, `DAILY_LIMIT` | New searches per visitor, default 20 an hour and 30 a day |
 | `SITE_LIMIT` | New searches a day for everyone, default 90 |
@@ -108,7 +109,7 @@ python train.py                # fine-tune the cross-encoder on your labels
 python eval.py --test rerank   # score on held-out queries only
 ```
 
-About 30% of queries are held out by a stable hash and never trained on.
+About 30% of queries are held out by a stable hash and never trained on. Votes from the site are added to the training pairs. They only cover the three videos people were shown, so they are not used for scoring.
 
 ## Security and privacy
 
@@ -116,6 +117,7 @@ About 30% of queries are held out by a stable hash and never trained on.
 - Strict Content Security Policy, cross-site POSTs refused, search limits per visitor and for the whole site.
 - Assignment titles and course names go to YouTube as search queries and are cached for up to 30 days. Untitled work like "Homework 5" uses a few words from its description.
 - Full details: [privacy and terms](https://study-helper-dm0s.onrender.com/privacy).
+- Visits are counted with a random browser ID, stored hashed and unlinked after 90 days. Visitors can opt out, and Global Privacy Control is respected.
 - Labeling is off on the hosted site.
 
 ## Tests
@@ -124,7 +126,7 @@ About 30% of queries are held out by a stable hash and never trained on.
 pip install pytest && pytest -q
 ```
 
-CI runs the suite on SQLite and on Postgres with pgvector. `/health` and `/stats` report uptime, p50/p95 search latency, errors and fallbacks.
+CI runs the suite on SQLite and on Postgres with pgvector. `/health` reports uptime, `/metrics` reports p50/p95 search latency, errors and fallbacks, and `/stats` is the public usage page.
 
 ## Status
 

@@ -1,7 +1,9 @@
+import hashlib
 import json
 import logging
 import os
 import random
+import re
 import threading
 import time
 from collections import deque
@@ -23,7 +25,9 @@ DAY = 86400
 HOURLY_LIMIT = int(os.getenv("HOURLY_LIMIT", "20"))  # new YouTube searches per visitor
 DAILY_LIMIT = int(os.getenv("DAILY_LIMIT", "30"))
 SITE_LIMIT = int(os.getenv("SITE_LIMIT", "90"))  # everyone together; YouTube allows about 100
-recent, spent, lock = {}, deque(), threading.Lock()
+usage = {"at": 0, "data": None}
+last_purge = 0
+recent, spent, votes_cast, lock = {}, deque(), {}, threading.Lock()
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; frame-src https://www.youtube-nocookie.com; "
                                "base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'",
@@ -65,6 +69,27 @@ def limit_reached():
         spent.append(now)
 
 
+def visitor_key():
+    """Hash of the random ID a browser sends, or None if it opted out."""
+    sent = request.form.get("visitor", "")
+    return hashlib.sha256(sent.encode()).hexdigest()[:32] if re.fullmatch(r"[0-9a-f-]{36}", sent) else None
+
+
+def count_visit(searches=0):
+    try:
+        if visitor_key():
+            db.count_visit(visitor_key(), searches)
+    except Exception:  # counting must never break the app
+        log.exception("could not count visit")
+
+
+def purge_hourly():
+    global last_purge
+    if time.time() - last_purge > 3600:
+        last_purge = time.time()
+        db.purge()
+
+
 @app.template_filter("clock")
 def clock(seconds):
     hours, rest = divmod(int(seconds), 3600)
@@ -92,15 +117,22 @@ def record(response):
 
 @app.get("/health")
 def health():
-    db.run("SELECT 1")
+    """Checked every few seconds, so it must not keep a serverless database awake."""
     return {"ok": True}
+
+
+@app.get("/metrics")
+def server_metrics():
+    s = sorted(latencies)
+    pick = lambda p: round(s[int(p * (len(s) - 1))]) if s else None
+    return {**counts, "search_p50_ms": pick(0.5), "search_p95_ms": pick(0.95)}
 
 
 @app.get("/stats")
 def stats():
-    s = sorted(latencies)
-    pick = lambda p: round(s[int(p * (len(s) - 1))]) if s else None
-    return {**counts, "search_p50_ms": pick(0.5), "search_p95_ms": pick(0.95)}
+    if time.time() - usage["at"] > 60:
+        usage.update(at=time.time(), data=db.usage())
+    return render_template("stats.html", **usage["data"])
 
 
 @app.get("/")
@@ -157,6 +189,7 @@ def assignments():
         items, recent = canvas.fetch(request.form["feed"])
     except (ValueError, OSError) as e:
         return render_template("app.html", items=None, error=str(e))
+    count_visit()
     return render_template("app.html", items=items, recent=recent)
 
 
@@ -190,7 +223,8 @@ def videos():
     query = f"{subject} {class_name}".strip()
     # The course finds the right videos. Only the assignment itself picks the chapter.
     full = f"{subject}. {topic_words(text, limit=40, skip=course)}".strip(" .")
-    db.purge()
+    purge_hourly()
+    count_visit(searches=1)
     try:
         if not os.getenv("YOUTUBE_API_KEY"):
             raise ValueError("Set YOUTUBE_API_KEY first (see README).")
@@ -219,7 +253,28 @@ def videos():
     except (ValueError, OSError) as e:
         return render_template("videos.html", error=str(e))
     return render_template("videos.html", results=best(full, found), query=full,
-                           found=found, labeling=labeling_on(), course=course)
+                           found=found, labeling=labeling_on(), course=course, search=query)
+
+
+@app.post("/vote")
+def vote():
+    form = request.form
+    query, moment = form.get("query", "")[:200], form.get("moment", "")
+    if not query or not re.fullmatch(r"[\w-]{1,20}:\d{1,6}", moment) \
+            or form.get("helpful") not in ("0", "1") or form.get("position") not in ("1", "2", "3"):
+        abort(400)
+    with lock:
+        now = time.time()
+        for who in [w for w, times in votes_cast.items() if times[-1] < now - 3600]:
+            del votes_cast[who]
+        times = votes_cast.setdefault(visitor(), deque(maxlen=60))
+        if len(times) == 60 and times[0] > now - 3600:
+            abort(429)
+        times.append(now)
+    who = visitor_key() or visitor() or ""
+    vote_id = hashlib.sha256(f"{who}|{query}|{moment}".encode()).hexdigest()  # one vote each, not linked to a person
+    db.save_vote(vote_id, query, moment, int(form["position"]), int(form["helpful"]), os.getenv("RANKER", "hybrid"))
+    return "", 204
 
 
 @app.post("/label")

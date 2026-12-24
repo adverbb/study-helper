@@ -4,5 +4,5 @@ icalendar>=5
 scikit-learn>=1.4
 numpy
 fastembed>=0.4
-psycopg[binary]>=3.1
+psycopg[binary,pool]>=3.2
 gunicorn>=22

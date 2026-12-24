@@ -17,9 +17,11 @@ a = p.parse_args()
 
 db.init()
 rows = [r for r in db.labels() if r["relevant"] and not is_test(r["query"])]
-if len(rows) < a.min_queries:
-    raise SystemExit(f"Only {len(rows)} training queries. Label at least {a.min_queries} first.")
-pairs = [(r["query"], c["text"], float(key(c) in r["relevant"])) for r in rows for c in r["candidates"]]
+votes = [v for v in db.vote_pairs() if not is_test(v[0])]  # "Did this help?" answers from the site
+queries = len({r["query"] for r in rows} | {v[0] for v in votes})
+if queries < a.min_queries:
+    raise SystemExit(f"Only {queries} training queries. Label at least {a.min_queries} first.")
+pairs = [(r["query"], c["text"], float(key(c) in r["relevant"])) for r in rows for c in r["candidates"]] + votes
 data = Dataset.from_dict({"query": [x[0] for x in pairs], "passage": [x[1] for x in pairs],
                           "label": [x[2] for x in pairs]})
 positives = sum(x[2] for x in pairs)
