@@ -5,11 +5,32 @@ const store = {
   clear: () => { try { localStorage.removeItem('feed'); } catch {} },
 };
 
+// Random ID for anonymous weekly counts. None if the visitor opted out.
+const visitor = () => {
+  try {
+    if (navigator.globalPrivacyControl || localStorage.getItem('nocount')) return '';
+    let id = localStorage.getItem('visitor');
+    if (!id) localStorage.setItem('visitor', id = crypto.randomUUID());
+    return id;
+  } catch { return ''; }
+};
+const nocount = document.getElementById('nocount');
+if (nocount) {
+  try { nocount.checked = !!localStorage.getItem('nocount') || !!navigator.globalPrivacyControl; } catch {}
+  nocount.addEventListener('change', () => {
+    try {
+      if (nocount.checked) { localStorage.setItem('nocount', '1'); localStorage.removeItem('visitor'); }
+      else localStorage.removeItem('nocount');
+    } catch {}
+  });
+}
+
 const load = document.getElementById('load');
 if (load) {
   const feed = document.getElementById('feed');
   feed.value = store.get();
   load.addEventListener('submit', () => store.set(feed.value));
+  load.addEventListener('formdata', e => e.formData.set('visitor', visitor()));
   document.getElementById('forget').addEventListener('click', () => {
     store.clear();
     location.href = '/app';
@@ -42,8 +63,10 @@ document.addEventListener('submit', async e => {
   const button = form.querySelector('button');
   button.disabled = true;
   out.innerHTML = '<span class="sr">Searching for videos</span><div class="wait"></div>';
+  const body = new URLSearchParams(new FormData(form));
+  if (location.pathname !== '/demo') body.set('visitor', visitor());
   try {
-    const r = await fetch('/videos', { method: 'POST', body: new URLSearchParams(new FormData(form)) });
+    const r = await fetch('/videos', { method: 'POST', body });
     if (r.ok || r.status === 429) out.innerHTML = await r.text();
     else out.textContent = 'The search failed. Try again in a minute.';
   } catch {
@@ -52,6 +75,20 @@ document.addEventListener('submit', async e => {
     button.disabled = false;
     if (document.activeElement === document.body) button.focus({ preventScroll: true });
   }
+});
+
+document.addEventListener('click', async e => {
+  const button = e.target.closest('.vote button');
+  if (!button) return;
+  const box = button.parentElement;
+  const say = box.querySelector('span');
+  const { query, moment, position } = box.dataset;
+  box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === button));
+  const body = new URLSearchParams({ query, moment, position, helpful: button.value, visitor: visitor() });
+  const r = await fetch('/vote', { method: 'POST', body }).catch(() => null);
+  if (!r?.ok) button.setAttribute('aria-pressed', false);
+  say.setAttribute('role', 'status');
+  say.textContent = r?.ok ? 'Thanks, that helps.' : 'Could not save that. Try again.';
 });
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
