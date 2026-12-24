@@ -12,16 +12,29 @@ midnight midterm minutes module monday name neatly note notes number online open
 points post practice prepare problem problems professor project question questions quiz read reading remember required
 review rubric saturday scan section see set sheet show single start student students submission submit submitted
 sunday syllabus take template textbook thursday time today tomorrow tuesday turn turned type unit upload video view
-watch wednesday week work worksheet write written zip""".split())
+watch wednesday week work worksheet write written zip pre able describe describing end tell give feedback
+access accommodations activities activity aleks attempts board bring calculator cengage chatgpt covers draft essay even
+expectations hill integrity introduce initial knewton learning learnsmart mastering mcgraw mylab mystatlab navigation
+objective objectives odd office participation pearson peer person phones plagiarism policy portal postlab prelab
+proposal replies reply report response rough scantron smartbook unlimited vhl webassign welcome yourself zybooks
+actividades capítulo capítulos discusión ensayo examen lección página páginas prueba tarea unidad""".split())
 
 
-def topic_words(text, limit=6):
-    """First few words that could name a subject, or "" if there are none."""
-    out = []
-    for word in re.findall(r"[A-Za-z][A-Za-z'+#-]*", text):
-        low = word.lower()
-        if (len(low) > 2 or len(low) == 2 and word.isupper()) and low not in STOP and low not in ADMIN and low not in map(str.lower, out):
-            out.append(word)
-        if len(out) == limit:
-            break
-    return " ".join(out)
+def topic_words(text, limit=6, skip=""):
+    """First few words that could name a subject, or "" if there are none.
+
+    skip holds words that say nothing new, such as the course name.
+    """
+    ignore = STOP | ADMIN | set(re.findall(r"\w+", skip.lower()))
+    out, seen = [], set()
+    for sentence in re.split(r"[.!?;:]\s+", text):
+        words = [w for w in re.findall(r"[^\W\d_][\w'+#-]*", sentence)
+                 if (len(w) > 2 or len(w) == 2 and w.isupper()) and w.lower() not in STOP]
+        useful = [w for w in words if w.lower() not in ignore and not re.fullmatch(r"[A-Z]+\d+", w)]
+        if len(useful) * 2 < len(words):
+            continue  # mostly instructions
+        for w in useful:
+            if w.lower() not in seen:
+                seen.add(w.lower())
+                out.append(w)
+    return " ".join(out[:limit])

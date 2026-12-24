@@ -15,7 +15,7 @@ Paste your Canvas calendar link and Study Helper lists what's due in the next 30
 ## Features
 
 - **Chapter-level search.** Ranks individual moments inside videos, not just whole videos, and shows the best moment from each.
-- **No account.** The calendar link stays in your browser. The server uses it to load assignments and does not store it.
+- **No account.** The calendar link is saved in your browser. The server uses it to load assignments and does not store it.
 - **Five ranking methods.** TF-IDF, BM25, embeddings, hybrid fusion and a cross-encoder reranker, compared with one command.
 - **Handles vague titles.** "Homework 5" is searched by the topic in its description. If there isn't one, the app asks instead of guessing.
 - **Keeps working under failure.** If a model fails it drops to BM25. If the YouTube quota runs out it searches results it has already seen.
@@ -93,7 +93,8 @@ New > Blueprint > pick this repo, then enter `YOUTUBE_API_KEY`. The rest comes f
 | `CANVAS_HOST` | Only if your school's Canvas is not on `instructure.com` |
 | `DATABASE_URL` | Postgres with pgvector. Empty means SQLite, which resets on redeploy |
 | `RANKER` | Ranking method, see above |
-| `HOURLY_LIMIT` | New searches per visitor per hour, default 20 |
+| `HOURLY_LIMIT`, `DAILY_LIMIT` | New searches per visitor, default 20 an hour and 30 a day |
+| `SITE_LIMIT` | New searches a day for everyone, default 90 |
 | `RERANKER_PATH` | Folder of a fine-tuned reranker |
 
 ## Evaluate and train
@@ -111,8 +112,8 @@ About 30% of queries are held out by a stable hash and never trained on.
 
 ## Security and privacy
 
-- Only Canvas calendar URLs over HTTPS are fetched, and redirects are not followed.
-- Strict Content Security Policy, cross-site POSTs refused, per-visitor search limit.
+- Only Canvas calendar links over HTTPS are fetched. Redirects are not followed, and size and time are capped.
+- Strict Content Security Policy, cross-site POSTs refused, search limits per visitor and for the whole site.
 - Assignment titles and course names go to YouTube as search queries and are cached for up to 30 days. Untitled work like "Homework 5" uses a few words from its description.
 - Full details: [privacy and terms](https://study-helper-dm0s.onrender.com/privacy).
 - Labeling is off on the hosted site.

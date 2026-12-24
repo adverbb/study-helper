@@ -2,6 +2,7 @@
 import math
 import os
 import re
+import unicodedata
 from collections import Counter
 from functools import lru_cache
 
@@ -52,7 +53,9 @@ def moments(videos):
 
 def _stem(word):
     """Light stemming, so insert, inserting and insertion all match."""
-    if word.endswith("s") and not word.endswith("ss") and len(word) > 3:
+    if word.endswith("ies") and len(word) > 4:
+        word = word[:-3] + "y"
+    elif word.endswith("s") and not word.endswith("ss") and len(word) > 3:
         word = word[:-1]
     for ending in ("ing", "ion", "ed"):
         if word.endswith(ending) and len(word) - len(ending) >= 3:
@@ -64,7 +67,8 @@ def _stem(word):
 
 
 def _words(text):
-    words = re.findall(r"[a-z0-9+#]+", text.lower())
+    plain = "".join(c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c))
+    words = re.findall(r"[a-z0-9+#]+", plain)
     return [_stem(w) for w in words if w not in STOP] or words
 
 

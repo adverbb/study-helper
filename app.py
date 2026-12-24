@@ -2,8 +2,9 @@ import json
 import logging
 import os
 import random
+import threading
 import time
-from collections import defaultdict, deque
+from collections import deque
 from datetime import datetime, timedelta, timezone
 
 from flask import Flask, abort, g, render_template, request
@@ -18,8 +19,11 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 log = logging.getLogger("study")
 app = Flask(__name__)
 db.init()
+DAY = 86400
 HOURLY_LIMIT = int(os.getenv("HOURLY_LIMIT", "20"))  # new YouTube searches per visitor
-recent = defaultdict(deque)
+DAILY_LIMIT = int(os.getenv("DAILY_LIMIT", "30"))
+SITE_LIMIT = int(os.getenv("SITE_LIMIT", "90"))  # everyone together; YouTube allows about 100
+recent, spent, lock = {}, deque(), threading.Lock()
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; frame-src https://www.youtube-nocookie.com; "
                                "base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'",
@@ -39,18 +43,26 @@ def visitor():
     return (os.getenv("RENDER") and request.headers.get("CF-Connecting-IP")) or request.remote_addr
 
 
-def over_limit():
-    """One visitor should not be able to spend the whole daily YouTube quota."""
+def limit_reached():
+    """Protect the shared daily YouTube quota. Returns a message, or None and counts the search."""
     now = time.time()
-    for who in [w for w, times in recent.items() if times[-1] < now - 3600]:
-        del recent[who]
-    times = recent[visitor()]
-    while times and times[0] < now - 3600:
-        times.popleft()
-    if len(times) >= HOURLY_LIMIT:
-        return True
-    times.append(now)
-    return False
+    with lock:
+        while spent and spent[0] < now - DAY:
+            spent.popleft()
+        for who in [w for w, times in recent.items() if times[-1] < now - DAY]:
+            del recent[who]
+        times = recent.get(visitor(), deque())
+        while times and times[0] < now - DAY:
+            times.popleft()
+        if sum(t > now - 3600 for t in times) >= HOURLY_LIMIT:
+            return "You've hit the hourly search limit. Try again later."
+        if len(times) >= DAILY_LIMIT:
+            return "You've hit the daily search limit. Try again tomorrow."
+        if len(spent) >= SITE_LIMIT:
+            raise youtube.QuotaError("Study Helper has used today's searches. Try again tomorrow.")
+        times.append(now)
+        recent[visitor()] = times
+        spent.append(now)
 
 
 @app.template_filter("clock")
@@ -171,21 +183,21 @@ def videos():
     subject, class_name = youtube.topic(title, course)
     if request.form.get("typed"):
         subject = title.strip()
-    elif not topic_words(subject):  # "Homework 5": look for the topic in the description
-        subject = topic_words(text)
+    elif not topic_words(subject, skip=course):  # "Homework 5": look for the topic in the description
+        subject = topic_words(text, skip=course)
         if not subject:  # a course name alone finds random videos, so ask instead
             return render_template("videos.html", ask=True, course=course)
     query = f"{subject} {class_name}".strip()
     # The course finds the right videos. Only the assignment itself picks the chapter.
-    full = f"{subject}. {text}".strip(" .")
+    full = f"{subject}. {topic_words(text, limit=40, skip=course)}".strip(" .")
     db.purge()
     try:
         if not os.getenv("YOUTUBE_API_KEY"):
             raise ValueError("Set YOUTUBE_API_KEY first (see README).")
         fresh = db.get_search(query) is None
-        if fresh and over_limit():
-            return render_template(
-                "videos.html", error="You've hit the hourly search limit. Try again later."), 429
+        blocked = limit_reached() if fresh else None
+        if blocked:
+            return render_template("videos.html", error=blocked), 429
         found = rank.moments(youtube.search(query))
         if fresh and found:
             if os.getenv("RANKER") == "bm25":
