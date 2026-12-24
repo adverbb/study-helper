@@ -3,6 +3,7 @@ import html
 import os
 import re
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -42,7 +43,9 @@ def fakes(monkeypatch):
     monkeypatch.setenv("LABELING", "1")
     web.recent.clear()
     web.spent.clear()
-    for table in ("searches", "moments", "labels"):
+    web.votes_cast.clear()
+    web.usage["at"] = 0
+    for table in ("searches", "moments", "labels", "activity", "votes"):
         db.run(f"DELETE FROM {table}")
 
 
@@ -71,7 +74,7 @@ def test_search_label_evaluate():
     assert client.post("/label/save", data={**form, "relevant": "abc:602"}).status_code == 200
     assert metrics.evaluate(db.labels(), "bm25") == (1.0, 1.0, 1)
     assert client.get("/health").json == {"ok": True}
-    assert client.get("/stats").json["search_p50_ms"] is not None
+    assert client.get("/metrics").json["search_p50_ms"] is not None
 
 
 def test_quota_falls_back_to_stored_moments(monkeypatch):
@@ -238,7 +241,7 @@ def test_between_terms_shows_recent_assignments(monkeypatch):
     assert b"These were due recently" in page and b"Work -10" in page
 
 
-@pytest.mark.parametrize("path", ["/", "/app", "/demo", "/privacy", "/offline"])
+@pytest.mark.parametrize("path", ["/", "/app", "/demo", "/privacy", "/offline", "/stats"])
 def test_pages_work_under_the_content_security_policy(path):
     page = web.app.test_client().get(path).data.decode()
     assert 'style="' not in page and "<style" not in page  # blocked by the policy
@@ -325,3 +328,55 @@ def test_messy_titles(monkeypatch, title, course, text, query):
     ("Live at 7:30", [])])
 def test_chapter_formats(text, expected):
     assert [(c["start"], c["label"]) for c in youtube.chapters(text)] == expected
+
+
+ME, FRIEND = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+
+
+def test_people_are_counted_once_a_week_and_can_opt_out():
+    client = web.app.test_client()
+    for who in (ME, ME, FRIEND, "", "not-an-id"):
+        client.post("/videos", data={"title": "Recursion", "visitor": who})
+    seen = db.usage()
+    assert (seen["people"], seen["searches"], seen["returned"]) == (2, 3, 0)
+    assert ME not in str(db.run("SELECT * FROM activity"))
+    last = db.week_of(time.time() - 7 * 86400)
+    db.run("INSERT INTO activity SELECT ?, visitor, 1 FROM activity WHERE searches = 2", (last,))
+    assert db.usage()["returned"] == 1
+    assert b"People this week" in client.get("/stats").data
+
+
+def test_votes_can_change_but_not_stack():
+    client = web.app.test_client()
+    form = {"query": "Recursion", "moment": "abc:135", "position": "1", "visitor": ME}
+    for helpful in ("1", "1", "0"):
+        assert client.post("/vote", data={**form, "helpful": helpful}).status_code == 204
+    client.post("/vote", data={**form, "helpful": "1", "visitor": FRIEND})
+    assert (db.usage()["first_yes"], db.usage()["first_votes"]) == (1, 2)
+    db.put_moments([{"video": "abc", "start": 135, "text": "Base case"}], [[0.0] * db.DIM])
+    assert sorted(db.vote_pairs()) == [("Recursion", "Base case", 0.0), ("Recursion", "Base case", 1.0)]
+    for bad in ({"moment": "<script>"}, {"helpful": "9"}, {"position": "x"}, {"query": ""}):
+        assert client.post("/vote", data={**form, "helpful": "1", **bad}).status_code == 400
+
+
+def test_votes_are_rate_limited():
+    client = web.app.test_client()
+    form = {"query": "q", "moment": "abc:1", "position": "1", "helpful": "1"}
+    codes = [client.post("/vote", data=form).status_code for _ in range(61)]
+    assert codes[:60] == [204] * 60 and codes[60] == 429
+
+
+def test_old_records_lose_their_details_but_keep_the_count():
+    old = int(time.time()) - 100 * 86400
+    db.run("INSERT INTO votes VALUES ('a', ?, 'chain rule', 'abc:1', 1, 1, 'bm25', ?)", (db.week_of(old), old))
+    db.run("INSERT INTO activity VALUES (?, 'someone', 4)", (db.week_of(old),))
+    db.purge()
+    assert db.run("SELECT query, moment, helpful FROM votes") == [(None, None, 1)]
+    [(visitor, searches)] = db.run("SELECT visitor, searches FROM activity")
+    assert visitor.startswith("old-") and searches == 4
+
+
+def test_counting_failure_does_not_break_search(monkeypatch):
+    monkeypatch.setattr(db, "count_visit", lambda *a: 1 / 0)
+    page = web.app.test_client().post("/videos", data={"title": "Recursion", "visitor": ME})
+    assert page.status_code == 200 and b"Did this help?" in page.data
