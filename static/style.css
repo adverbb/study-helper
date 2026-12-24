@@ -113,6 +113,8 @@ iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:16px;background:var(-
 .results>div{animation:rise .6s var(--ease) backwards}
 .results>div:nth-child(2){animation-delay:.08s}
 .results>div:nth-child(3){animation-delay:.16s}
+summary{cursor:pointer;width:fit-content;text-decoration:underline;text-underline-offset:3px}
+article>p.soft{margin:12px 0 8px}
 .vote{display:none;align-items:center;gap:8px;margin-top:10px;font-size:.92rem;color:var(--soft);flex-wrap:wrap}
 .js .vote{display:flex}
 .vote button{padding:6px 15px;font-size:.92rem}
