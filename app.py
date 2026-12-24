@@ -136,10 +136,10 @@ def demo():
 @app.post("/assignments")
 def assignments():
     try:
-        items = canvas.fetch(request.form["feed"])
+        items, recent = canvas.fetch(request.form["feed"])
     except (ValueError, OSError) as e:
         return render_template("app.html", items=None, error=str(e))
-    return render_template("app.html", items=items)
+    return render_template("app.html", items=items, recent=recent)
 
 
 def best(query, candidates):

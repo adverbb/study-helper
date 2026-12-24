@@ -21,7 +21,7 @@ def check_url(url):
                          "If your school uses its own domain, set CANVAS_HOST.")
 
 
-def parse(ics, now=None, days=30):
+def parse(ics, now=None, days=30, past=1):
     now = now or datetime.now(timezone.utc)
     found = []
     for e in Calendar.from_ical(ics).walk("VEVENT"):
@@ -31,7 +31,7 @@ def parse(ics, now=None, days=30):
         all_day = not isinstance(due, datetime)  # Canvas sends 11:59 PM deadlines this way
         if all_day:
             due = datetime(due.year, due.month, due.day, 23, 59).astimezone()
-        if not now - timedelta(days=1) <= due <= now + timedelta(days=days):
+        if not now - timedelta(days=past) <= due <= now + timedelta(days=days):
             continue
         summary = str(e.get("summary", ""))
         m = re.match(r"(.*?)\s*\[(.*)\]\s*$", summary)
@@ -42,10 +42,19 @@ def parse(ics, now=None, days=30):
     return sorted(found, key=lambda a: a["due"])
 
 
+def upcoming_or_recent(ics):
+    """(assignments, recent). Between terms, fall back to the last 60 days, newest first."""
+    items = parse(ics)
+    if items:
+        return items, False
+    items = parse(ics, days=0, past=60)[::-1]
+    return items, bool(items)
+
+
 def fetch(url):
     url = normalize(url)
     check_url(url)
     r = requests.get(url, timeout=15, allow_redirects=False)
     if r.status_code != 200:
         raise ValueError(f"Canvas returned {r.status_code}. Copy the feed link again.")
-    return parse(r.content)
+    return upcoming_or_recent(r.content)
