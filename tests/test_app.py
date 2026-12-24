@@ -18,7 +18,7 @@ if os.getenv("TEST_DATABASE_URL"):
     os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]
 
 import app as web  # noqa: E402
-import canvas, db, metrics, rank, youtube  # noqa: E402,E401
+import canvas, db, metrics, rank, topics, youtube  # noqa: E402,E401
 
 
 def fake_embed(texts):
@@ -66,7 +66,7 @@ def test_methods_find_the_chapter(method):
 
 def test_search_label_evaluate():
     client = web.app.test_client()
-    page = client.post("/videos", data={"title": "Lab", "text": "deleting a node"}).data.decode()
+    page = client.post("/videos", data={"title": "Deleting a node lab", "text": ""}).data.decode()
     assert "start=602" in page
     form = {k: html.unescape(re.search(f'name="{k}" value="([^"]*)"', page).group(1))
             for k in ("query", "candidates")}
@@ -93,7 +93,7 @@ def test_bm25_server_never_loads_a_model(monkeypatch):
     monkeypatch.setenv("RANKER", "bm25")
     monkeypatch.setattr(rank, "embed", lambda t: pytest.fail("model loaded"))
     client = web.app.test_client()
-    client.post("/videos", data={"title": "Lab", "text": "deleting a node"})
+    client.post("/videos", data={"title": "Deleting a node lab", "text": ""})
 
     def out_of_quota(q):
         raise youtube.QuotaError("quota")
@@ -173,23 +173,25 @@ def test_word_forms_match():
 def test_search_words_drop_labels_and_codes():
     assert youtube.topic("Lab 3: Linked Lists", "CMPSCI 122 FA2026-96814") == ("Linked Lists", "CMPSCI 122")
     assert youtube.topic("Homework 4.2", "Calculus I") == ("", "Calculus I")
+    assert youtube.topic("Recursion Lab Fall 2026", "")[0] == "Recursion"
 
 
-def test_vague_title_uses_the_description(monkeypatch):
+def test_vague_title_offers_a_guess_but_never_searches(monkeypatch):
     asked = []
     monkeypatch.setattr(youtube, "search", lambda q: asked.append(q) or [VIDEO])
     client = web.app.test_client()
-    client.post("/videos", data={"title": "Homework 5", "course": "Calculus I",
-                                 "text": "Complete problems 1-10 on the chain rule. Submit as a PDF by Friday."})
+    page = client.post("/videos", data={"title": "Homework 5", "course": "Calculus I",
+                                        "text": "Complete problems 1-10 on the chain rule. Submit by Friday."}).data
+    assert b'value="chain rule"' in page and asked == []
     client.post("/videos", data={"title": "Linked Lists Lab", "course": "CS", "text": "Submit on Canvas"})
-    assert asked == ["chain rule Calculus I", "Linked Lists CS"]
+    assert asked == ["Linked Lists CS"]
 
 
 def test_no_topic_asks_instead_of_searching(monkeypatch):
     monkeypatch.setattr(youtube, "search", lambda q: pytest.fail("spent quota on a guess"))
     page = web.app.test_client().post("/videos", data={
         "title": "Homework 5", "course": "Calculus I", "text": "See the attached PDF."}).data
-    assert b"Type the topic" in page and b"iframe" not in page
+    assert b"type the topic" in page and b"iframe" not in page
 
 
 def test_typed_topic_is_used_as_is(monkeypatch):
@@ -307,17 +309,20 @@ def test_site_wide_limit(monkeypatch):
     assert len(web.spent) == 1 and b"start=" in page  # falls back to saved results
 
 
-@pytest.mark.parametrize("title, course, text, query", [
-    ("Lab Report 5", "PHYS 220", "Hooke's law and spring constants.", "Hooke's law spring constants PHYS 220"),
-    ("Unit Circle", "MATH 102", "", "Unit Circle MATH 102"),
-    ("Lab Safety", "CHEM 201", "", "Lab Safety CHEM 201"),
-    ("Quiz 3", "SPAN 101", "El pretérito y el imperfecto", "pretérito imperfecto SPAN 101"),
-    ("Section 3.4-3.6", "MATH 211", "Access MyLab Math through the left navigation. Unlimited attempts.", None)])
-def test_messy_titles(monkeypatch, title, course, text, query):
+@pytest.mark.parametrize("title, course, text, query, guess", [
+    ("Unit Circle", "MATH 102", "", "Unit Circle MATH 102", None),
+    ("Lab Safety", "CHEM 201", "", "Lab Safety CHEM 201", None),
+    ("Spring Constants Lab", "PHYS 220", "", "Spring Constants PHYS 220", None),
+    ("Lab Report 5", "PHYS 220", "Hooke's law and spring constants.", None, "Hooke&#39;s law spring constants"),
+    ("Quiz 3", "SPAN 101", "El pretérito y el imperfecto", None, "pretérito imperfecto"),
+    ("Fall 2026 Homework", "MATH 211", "", None, ""),
+    ("Section 3.4-3.6", "MATH 211", "Access MyLab Math through the left navigation. Unlimited attempts.", None, "")])
+def test_messy_titles(monkeypatch, title, course, text, query, guess):
     asked = []
     monkeypatch.setattr(youtube, "search", lambda q: asked.append(q) or [VIDEO])
-    web.app.test_client().post("/videos", data={"title": title, "course": course, "text": text})
+    page = web.app.test_client().post("/videos", data={"title": title, "course": course, "text": text}).data.decode()
     assert asked == ([query] if query else [])
+    assert guess is None or f'value="{guess}" placeholder' in page
 
 
 @pytest.mark.parametrize("text, expected", [
@@ -380,3 +385,45 @@ def test_counting_failure_does_not_break_search(monkeypatch):
     monkeypatch.setattr(db, "count_visit", lambda *a: 1 / 0)
     page = web.app.test_client().post("/videos", data={"title": "Recursion", "visitor": ME})
     assert page.status_code == 200 and b"Did this help?" in page.data
+
+
+@pytest.mark.parametrize("title, task", [
+    ("Fall 2026 Activity 2", True), ("Fall 2026 Activity #2", True), ("Activity Report", True),
+    ("Syllabus Agreement", True), ("Week 3 Attendance", True), ("Spring Survey", True), ("Event Reflection 1", True),
+    ("Lab Report 5", False), ("Homework 5", False), ("Chain Rule Activity", False), ("Enzyme Activity", False),
+    ("Cold War Reflection", False), ("zyBooks 4.1 Participation Activities", False), ("Quadratic Forms", False)])
+def test_things_to_turn_in_are_not_study_topics(title, task):
+    assert topics.is_task(title) is task
+
+
+def test_turn_in_work_gets_no_suggestions(monkeypatch):
+    monkeypatch.setattr(youtube, "search", lambda q: pytest.fail("searched for a task"))
+    due = datetime.now(timezone.utc) + timedelta(days=3)
+    item = {"title": "Fall 2026 Activity 2", "course": "MESA", "due": due, "all_day": False,
+            "text": "Upload photos from the workshop you attended."}
+    monkeypatch.setattr(canvas, "fetch", lambda url: ([item], False))
+    client = web.app.test_client()
+    page = client.post("/assignments", data={"feed": "x"}).data
+    assert b"something to turn in" in page and b"Find videos" not in page
+    assert b"iframe" not in client.post("/videos", data={k: item[k] for k in ("title", "course", "text")}).data
+
+
+def test_unrelated_and_music_videos_are_dropped(monkeypatch):
+    monkeypatch.setenv("RANKER", "bm25")
+    monkeypatch.setattr(youtube, "search", lambda q: [{**VIDEO, "title": "Autumn hits", "description": ""}])
+    page = web.app.test_client().post("/videos", data={"title": "Osmosis"}).data
+    assert b"No close match" in page and b"iframe" not in page
+    near = [{**VIDEO, "id": "x", "title": "Golden rule", "description": ""},
+            {**VIDEO, "id": "y", "title": "Chain rule examples", "description": ""}]
+    monkeypatch.setattr(youtube, "search", lambda q: near)
+    page = web.app.test_client().post("/videos", data={"title": "Chain Rule"}).data
+    assert b"embed/y" in page and b"embed/x" not in page  # sharing one word of two is not enough
+    monkeypatch.undo()
+
+    def item(i, category):
+        return {"id": i, "snippet": {"title": i, "channelTitle": "c", "description": "", "categoryId": category}}
+    replies = {"search": [{"id": {"videoId": "a"}}], "videos": [item("song", "10"), item("lesson", "27")]}
+    monkeypatch.setattr(youtube, "_get", lambda path, **k: replies[path])
+    db.run("DELETE FROM searches")
+    assert [v["id"] for v in youtube.search("osmosis")] == ["lesson"]
+    assert len(youtube.search("music theory intervals")) == 2
