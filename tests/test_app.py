@@ -156,3 +156,24 @@ def test_search_words_drop_labels_and_codes():
 def test_untitled_homework_still_searches():
     page = web.app.test_client().post("/videos", data={"title": "Homework 5", "course": "Linked lists"}).data
     assert b"youtube-nocookie.com/embed/abc" in page
+
+
+def test_between_terms_shows_recent_assignments(monkeypatch):
+    def feed(*days):
+        events = "".join(
+            f"BEGIN:VEVENT\r\nUID:event-assignment-{d}\r\n"
+            f"DTSTART:{datetime.now(timezone.utc) + timedelta(days=d):%Y%m%dT%H%M%SZ}\r\n"
+            f"SUMMARY:Work {d} [CS 1]\r\nEND:VEVENT\r\n" for d in days)
+        return f"BEGIN:VCALENDAR\r\nVERSION:2.0\r\n{events}END:VCALENDAR\r\n".encode()
+
+    items, recent = canvas.upcoming_or_recent(feed(-20, -10, -90))
+    assert recent and [a["title"] for a in items] == ["Work -10", "Work -20"]
+    items, recent = canvas.upcoming_or_recent(feed(-10, 5))
+    assert not recent and [a["title"] for a in items] == ["Work 5"]
+
+    class Reply:
+        status_code, content = 200, feed(-10)
+    monkeypatch.setattr(canvas.requests, "get", lambda *a, **k: Reply)
+    page = web.app.test_client().post("/assignments", data={
+        "feed": "https://x.instructure.com/feeds/calendars/a.ics"}).data
+    assert b"These were due recently" in page and b"Work -10" in page
