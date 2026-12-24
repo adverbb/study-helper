@@ -1,0 +1,3 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }} · Study Helper{% endblock %}
+{% block main %}<main class="wrap narrow"><h1>{{ heading }}</h1><p>{{ text }}</p>{% if link %}<p><a class="btn go" href="/app">Open the app</a></p>{% endif %}</main>{% endblock %}

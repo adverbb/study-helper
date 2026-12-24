@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block main %}
+<main>
+<div class="wrap hero">
+  <div>
+    <h1>Skip to <mark>the part</mark> your homework is about.</h1>
+    <p>Study Helper reads your Canvas calendar, then finds the YouTube chapter that covers each assignment and starts it there.</p>
+    <div class="actions"><a class="btn go" href="/app">Show my assignments</a><a class="btn" href="/demo">Try the demo</a></div>
+  </div>
+  <div class="sample" role="img" aria-label="Example: an assignment about inserting nodes matched to the chapter at 2:15">
+    <div class="q"><small>Example assignment</small><h3>Linked Lists Lab</h3><small>Insert a node into a linked list</small></div>
+    <small>Matching video, by chapter</small>
+    <div class="bar"><i></i><i class="hit"></i><i></i></div>
+    <ul class="chapters">
+      <li><span>0:00</span>Intro</li>
+      <li class="hit"><span>2:15</span>Inserting a node</li>
+      <li><span>10:02</span>Deleting a node</li>
+    </ul>
+  </div>
+</div>
+<div class="wrap">
+<section>
+  <h2>Set up in under a minute</h2>
+  <div class="cols">
+    <div><h3>1. Copy your feed link</h3><p>In Canvas, open Calendar, click Calendar Feed and copy the link.</p></div>
+    <div><h3>2. Paste it here</h3><p>You see everything due in the next 30 days, soonest first.</p></div>
+    <div><h3>3. Pick an assignment</h3><p>You get up to three videos, each opening at the best-matching chapter.</p></div>
+  </div>
+</section>
+<section>
+  <h2>What happens to your data</h2>
+  <div class="cols">
+    <div><h3>No account</h3><p>There is nothing to sign up for, and you never give us your Canvas password.</p></div>
+    <div><h3>Your link stays with you</h3><p>It is saved in your browser. The server uses it to load your calendar and does not store it.</p></div>
+    <div><h3>What we do keep</h3><p>Assignment titles and course names are sent to YouTube as searches. Results are cached for up to 30 days, without your name.</p></div>
+  </div>
+</section>
+</div>
+</main>
+{% endblock %}

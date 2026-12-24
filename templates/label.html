@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Label results · Study Helper{% endblock %}
+{% block main %}<main class="wrap narrow">
+<h1>Tick every moment that helps with this</h1>
+<p>{{ query }}</p>
+<form method="post" action="/label/save">
+  <input type="hidden" name="query" value="{{ query }}">
+  <input type="hidden" name="candidates" value="{{ found|tojson|forceescape }}">
+  {% for c in found %}
+  <div class="pick"><label><input type="checkbox" name="relevant" value="{{ c.video }}:{{ c.start }}">
+    {{ c.title }}{% if c.label %} · {{ c.label }}{% endif %}</label>
+    <a href="https://youtu.be/{{ c.video }}?t={{ c.start }}" target="_blank" rel="noopener">watch</a></div>
+  {% endfor %}
+  <button class="go">Save</button>
+</form>
+</main>{% endblock %}

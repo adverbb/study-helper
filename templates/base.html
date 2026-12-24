@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Study Helper{% endblock %}</title>
+<meta name="description" content="Study Helper reads your Canvas calendar and finds the video chapter that covers each assignment.">
+<meta name="theme-color" content="#14302a">
+<meta property="og:title" content="Study Helper">
+<meta property="og:description" content="The right minute of the right video for each Canvas assignment.">
+<link rel="icon" href="/static/favicon.svg"><link rel="apple-touch-icon" href="/static/icon-192.png">
+<link rel="manifest" href="/static/manifest.webmanifest"><link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header><div class="wrap">
+  <a class="brand" href="/"><img src="/static/favicon.svg" width="30" height="30" alt="">Study Helper</a>
+  <nav><a href="/demo">Demo</a><a href="/app">Open app</a></nav>
+</div></header>
+{% block main %}{% endblock %}
+<footer><div class="wrap">
+  <span class="soft">Not affiliated with Instructure or YouTube.</span>
+  <nav><a href="https://github.com/adverbb/study-helper">Source on GitHub</a></nav>
+</div></footer>
+<script src="/static/app.js" defer></script>
+</body>
+</html>

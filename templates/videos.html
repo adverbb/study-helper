@@ -1,0 +1,13 @@
+{% if error %}<p class="err">{{ error }}</p>{% elif not results %}<p>No videos found.</p>{% endif %}
+{% for r in results %}
+<p><b>{{ r.title }}</b><br><small>{{ r.channel }}{% if r.label %} · {{ r.label }}{% endif %}</small></p>
+<iframe loading="lazy" allow="fullscreen" referrerpolicy="strict-origin-when-cross-origin"
+  src="https://www.youtube-nocookie.com/embed/{{ r.video }}?start={{ r.start }}" title="{{ r.title }}"></iframe>
+{% endfor %}
+{% if labeling and results %}
+<form method="post" action="/label" target="_blank">
+  <input type="hidden" name="query" value="{{ query }}">
+  <input type="hidden" name="candidates" value="{{ found|tojson|forceescape }}">
+  <button>Label results</button>
+</form>
+{% endif %}

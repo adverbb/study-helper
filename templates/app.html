@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{{ "Demo" if demo else "My assignments" }} · Study Helper{% endblock %}
+{% block main %}
+<main class="wrap narrow">
+<h1>{{ "Demo assignments" if demo else "My assignments" }}</h1>
+{% if demo %}
+<p>These are sample assignments. <a href="/app">Use your own Canvas calendar</a></p>
+{% else %}
+{% if items is none %}
+<ol><li>In Canvas, open <b>Calendar</b>.</li><li>Click <b>Calendar Feed</b> and copy the link.</li><li>Paste it here.</li></ol>
+{% endif %}
+<form method="post" action="/assignments" id="load"{% if items is none and not error %} data-auto="1"{% endif %}>
+  <input name="feed" id="feed" required autocomplete="off" placeholder="Paste your calendar feed link" aria-label="Calendar feed link">
+  <button class="go">Show my assignments</button>
+</form>
+<p><small>Your link is saved only in this browser.</small> <button type="button" id="forget">Forget my link</button></p>
+{% endif %}
+{% if error %}<p class="err" role="alert">{{ error }}</p>{% endif %}
+{% if items is not none %}
+  {% if not items %}<p>No assignments due in the next 30 days.</p>{% endif %}
+  {% for a in items %}
+  <article>
+    <h3>{{ a.title }}</h3>
+    <small>{% if a.course %}{{ a.course }} · {% endif %}due
+    {% if a.all_day %}{{ a.due.strftime("%a, %b %d") }}{% else %}<time data-local datetime="{{ a.due.isoformat() }}">{{ a.due.strftime("%a, %b %d, %I:%M %p %Z") }}</time>{% endif %}</small>
+    <form class="find">
+      <input type="hidden" name="title" value="{{ a.title }}">
+      <input type="hidden" name="course" value="{{ a.course }}">
+      <input type="hidden" name="text" value="{{ a.text }}">
+      <button class="go">Find videos</button>
+    </form>
+    <div class="out" aria-live="polite"></div>
+  </article>
+  {% endfor %}
+{% endif %}
+</main>
+{% endblock %}
