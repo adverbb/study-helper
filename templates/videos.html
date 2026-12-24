@@ -2,11 +2,15 @@
 {% elif ask %}<p>This assignment doesn't say what it's about. Type the topic to search for it.</p>
 {% elif not results %}<p>No videos found. Try a different topic.</p>
 {% else %}<p><small>Videos and titles from <a href="https://www.youtube.com" target="_blank" rel="noopener">YouTube</a></small></p>{% endif %}
+{% if results %}<div class="results">
 {% for r in results %}
-<p><b>{{ r.title }}</b><br><small>{{ r.channel }}{% if r.label %} · starts at {{ r.start|clock }}, {{ r.label }}{% endif %}</small></p>
+<div>
 <iframe loading="lazy" allow="fullscreen" referrerpolicy="strict-origin-when-cross-origin"
   src="https://www.youtube-nocookie.com/embed/{{ r.video }}?start={{ r.start }}" title="{{ r.title }}"></iframe>
+<p><b>{{ r.title }}</b><br><small>{{ r.channel }}{% if r.label %} · starts at {{ r.start|clock }}, {{ r.label }}{% endif %}</small></p>
+</div>
 {% endfor %}
+</div>{% endif %}
 {% if not error %}
 <form class="find topic">
   <label>{{ "Topic" if ask else "Not what you needed? Search a topic" }}

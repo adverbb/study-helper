@@ -1,40 +1,53 @@
 {% extends "base.html" %}
+{% block scripts %}<script src="/static/landing.js" defer></script>{% endblock %}
 {% block main %}
 <main>
 <div class="wrap hero">
-  <div>
-    <h1>Skip to <mark>the part</mark> your homework is about.</h1>
-    <p>Study Helper reads your Canvas calendar, then finds the YouTube chapter that covers each assignment and starts it there.</p>
-    <div class="actions"><a class="btn go" href="/app">Show my assignments</a><a class="btn" href="/demo">Try the demo</a></div>
-  </div>
-  <div class="sample" role="img" aria-label="Example: an assignment about inserting nodes matched to the chapter at 2:15">
-    <div class="q"><small>Example assignment</small><h3>Linked Lists Lab</h3><small>Insert a node into a linked list</small></div>
-    <small>Matching video, by chapter</small>
-    <div class="bar"><i></i><i class="hit"></i><i></i></div>
-    <ul class="chapters">
-      <li><span>0:00</span>Intro</li>
-      <li class="hit"><span>2:15</span>Inserting a node</li>
-      <li><span>10:02</span>Deleting a node</li>
-    </ul>
+  <h1>Skip to <mark class="sweep">the part</mark> your homework is about.</h1>
+  <p>Study Helper reads your Canvas calendar and opens YouTube at the chapter that covers each assignment.</p>
+  <div class="actions"><a class="btn go" href="/app">Show my assignments</a><a class="btn" href="/demo">Try the demo</a></div>
+</div>
+
+<div class="wrap">
+  <div class="stage" id="player">
+    <div class="picks" role="group" aria-label="Example assignments">
+      <button type="button" aria-pressed="true">Linked Lists Lab</button>
+      <button type="button" aria-pressed="false">Chain Rule Homework</button>
+      <button type="button" aria-pressed="false">Mitosis Quiz</button>
+    </div>
+    <div class="screen">
+      <div><p>Example: a <span class="total">47-minute</span> video opens at</p><div class="now">Inserting a node</div></div>
+      <div class="clock" aria-hidden="true">19:40</div>
+    </div>
+    <div class="track" aria-hidden="true"><i></i><i></i><i></i><i class="hit"></i><i></i><i></i><b class="head"></b></div>
+    <ol class="names"><li>0:00 Intro</li><li>4:30 What a node is</li><li>11:05 Walking the list</li><li class="hit">19:40 Inserting a node</li><li>27:15 Deleting a node</li><li>38:00 Practice</li></ol>
   </div>
 </div>
+
+<section class="story" id="story">
+  <div class="pin wrap">
+    <div class="lines"><p>A lecture is 47 minutes long.</p><p>Your homework is about one part of it.</p><p>Start there.</p></div>
+    <div class="film" aria-hidden="true"><i></i><i></i><i></i><i></i><i class="hit"><span><b>19:40</b> Inserting a node</span></i><i></i><i></i><i></i></div>
+  </div>
+</section>
+
 <div class="wrap">
-<section>
-  <h2>Set up in under a minute</h2>
-  <div class="cols">
-    <div><h3>1. Copy your feed link</h3><p>In Canvas, open Calendar, click Calendar Feed and copy the link.</p></div>
-    <div><h3>2. Paste it here</h3><p>You see everything due in the next 30 days, soonest first.</p></div>
-    <div><h3>3. Pick an assignment</h3><p>You get up to three videos, each opening at the best-matching chapter.</p></div>
-  </div>
-</section>
-<section>
-  <h2>What happens to your data</h2>
-  <div class="cols">
-    <div><h3>No account</h3><p>There is nothing to sign up for, and you never give us your Canvas password.</p></div>
-    <div><h3>Your link stays with you</h3><p>It is saved in your browser. The server uses it to load your calendar and does not store it.</p></div>
-    <div><h3>What we do keep</h3><p>Assignment topics and course names are sent to YouTube as searches. Results are cached for up to 30 days, without your name. <a href="/privacy">Read the details</a></p></div>
-  </div>
-</section>
+  <section class="steps">
+    <h2>Set up in under a minute.</h2>
+    <ol>
+      <li><h3>Copy your feed link</h3><p>In Canvas, open Calendar, click Calendar Feed and copy the link.</p></li>
+      <li><h3>Paste it once</h3><p>You see everything due in the next 30 days, soonest first.</p></li>
+      <li><h3>Pick an assignment</h3><p>You get up to three videos, each opening at its best-matching chapter.</p></li>
+    </ol>
+  </section>
+  <section class="keep">
+    <h2>Your Canvas link <mark class="sweep">stays in your browser.</mark></h2>
+    <p>There's no account and no password. The server uses the link to load your calendar and doesn't store it. Assignment topics and course names go to YouTube as searches, and results are cached for up to 30 days without your name. <a href="/privacy">Read the details</a></p>
+  </section>
+  <section class="end">
+    <h2>What's due next?</h2>
+    <div class="actions"><a class="btn go" href="/app">Show my assignments</a></div>
+  </section>
 </div>
 </main>
 {% endblock %}
