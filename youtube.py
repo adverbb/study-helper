@@ -53,8 +53,9 @@ def search(query):
     hits = _get("search", part="id", q=query, type="video", maxResults=25,
                 videoEmbeddable="true", relevanceLanguage="en", safeSearch="strict")
     ids = ",".join(h["id"]["videoId"] for h in hits)
-    found = _get("videos", part="snippet", id=ids) if ids else []
+    found = _get("videos", part="snippet,status", id=ids) if ids else []
     videos = [{"id": v["id"], "title": v["snippet"]["title"], "channel": v["snippet"]["channelTitle"],
-               "description": v["snippet"]["description"]} for v in found]
+               "description": v["snippet"]["description"]}
+              for v in found if not v.get("status", {}).get("madeForKids")]  # YouTube has extra rules for these
     db.put_search(query, videos)
     return videos

@@ -17,6 +17,7 @@ Paste your Canvas calendar link and Study Helper lists what's due in the next 30
 - **Chapter-level search.** Ranks individual moments inside videos, not just whole videos, and shows the best moment from each.
 - **No account.** The calendar link stays in your browser. The server uses it to load assignments and does not store it.
 - **Five ranking methods.** TF-IDF, BM25, embeddings, hybrid fusion and a cross-encoder reranker, compared with one command.
+- **Handles vague titles.** "Homework 5" is searched by the topic in its description. If there isn't one, the app asks instead of guessing.
 - **Keeps working under failure.** If a model fails it drops to BM25. If the YouTube quota runs out it searches results it has already seen.
 - **Installable.** Add it to your phone or desktop as an app.
 
@@ -112,7 +113,8 @@ About 30% of queries are held out by a stable hash and never trained on.
 
 - Only Canvas calendar URLs over HTTPS are fetched, and redirects are not followed.
 - Strict Content Security Policy, cross-site POSTs refused, per-visitor search limit.
-- Assignment titles and course names go to YouTube as search queries and are cached for up to 30 days.
+- Assignment titles and course names go to YouTube as search queries and are cached for up to 30 days. Untitled work like "Homework 5" uses a few words from its description.
+- Full details: [privacy and terms](https://study-helper-dm0s.onrender.com/privacy).
 - Labeling is off on the hosted site.
 
 ## Tests

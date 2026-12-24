@@ -12,6 +12,7 @@ import canvas
 import db
 import rank
 import youtube
+from topics import topic_words
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("study")
@@ -100,6 +101,11 @@ def tool():
     return render_template("app.html", items=None)
 
 
+@app.get("/privacy")
+def privacy():
+    return render_template("privacy.html")
+
+
 @app.get("/sw.js")
 def service_worker():
     return app.send_static_file("sw.js")  # served from / so it covers the whole site
@@ -163,17 +169,23 @@ def remember(found):
 def videos():
     title, course, text = (request.form.get(k, "")[:1500] for k in ("title", "course", "text"))
     subject, class_name = youtube.topic(title, course)
-    query = f"{subject} {class_name}".strip() or title
+    if request.form.get("typed"):
+        subject = title.strip()
+    elif not topic_words(subject):  # "Homework 5": look for the topic in the description
+        subject = topic_words(text)
+        if not subject:  # a course name alone finds random videos, so ask instead
+            return render_template("videos.html", ask=True, course=course)
+    query = f"{subject} {class_name}".strip()
     # The course finds the right videos. Only the assignment itself picks the chapter.
-    full = f"{subject}. {text}".strip(" .") or query
+    full = f"{subject}. {text}".strip(" .")
     db.purge()
     try:
         if not os.getenv("YOUTUBE_API_KEY"):
             raise ValueError("Set YOUTUBE_API_KEY first (see README).")
         fresh = db.get_search(query) is None
         if fresh and over_limit():
-            return render_template("videos.html", results=[],
-                                   error="You've hit the hourly search limit. Try again later."), 429
+            return render_template(
+                "videos.html", error="You've hit the hourly search limit. Try again later."), 429
         found = rank.moments(youtube.search(query))
         if fresh and found:
             if os.getenv("RANKER") == "bm25":
@@ -191,11 +203,11 @@ def videos():
             log.exception("fallback search failed")
             found = []
         if not found:
-            return render_template("videos.html", error=str(e), results=[])
+            return render_template("videos.html", error=str(e))
     except (ValueError, OSError) as e:
-        return render_template("videos.html", error=str(e), results=[])
+        return render_template("videos.html", error=str(e))
     return render_template("videos.html", results=best(full, found), query=full,
-                           found=found, labeling=labeling_on())
+                           found=found, labeling=labeling_on(), course=course)
 
 
 @app.post("/label")
