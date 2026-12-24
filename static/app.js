@@ -24,6 +24,16 @@ for (const t of document.querySelectorAll('time[data-local]')) {
   });
 }
 
+// Flag anything due within three days.
+for (const t of document.querySelectorAll('time[data-local]')) {
+  const hours = (new Date(t.dateTime) - Date.now()) / 36e5;
+  if (hours < 0 || hours > 72) continue;
+  const tag = document.createElement('span');
+  tag.className = 'soon';
+  tag.textContent = hours < 24 ? 'in under a day' : `in ${Math.round(hours / 24)} days`.replace('in 1 days', 'in 1 day');
+  t.after(tag);
+}
+
 document.addEventListener('submit', async e => {
   const form = e.target;
   if (!form.matches('.find')) return;
@@ -31,7 +41,7 @@ document.addEventListener('submit', async e => {
   const out = form.nextElementSibling;
   const button = form.querySelector('button');
   button.disabled = true;
-  out.textContent = 'Searching…';
+  out.innerHTML = '<span class="sr">Searching for videos</span><div class="wait"></div>';
   try {
     const r = await fetch('/videos', { method: 'POST', body: new URLSearchParams(new FormData(form)) });
     if (r.ok || r.status === 429) out.innerHTML = await r.text();

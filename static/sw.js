@@ -1,6 +1,6 @@
 // Caches static files and an offline page. Never caches assignments or results.
-const CACHE = 'study-helper-v2';
-const FILES = ['/static/style.css', '/static/app.js', '/static/favicon.svg', '/offline'];
+const CACHE = 'study-helper-v3';
+const FILES = ['/static/style.css', '/static/app.js', '/static/js.js', '/static/hanken-grotesk.woff2', '/static/favicon.svg', '/offline'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
