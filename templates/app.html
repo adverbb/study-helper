@@ -26,6 +26,18 @@
     <h3>{{ a.title }}</h3>
     <small>{% if a.course %}{{ a.course }} · {% endif %}due
     {% if a.all_day %}{{ a.due.strftime("%a, %b %d") }}{% else %}<time data-local datetime="{{ a.due.isoformat() }}">{{ a.due.strftime("%a, %b %d, %I:%M %p %Z") }}</time>{% endif %}</small>
+    {% if a.task or a.guess is string %}
+    <p class="soft">{{ "This looks like something to turn in, so no videos are suggested." if a.task else "The title doesn't say what this covers, so nothing is suggested." }}</p>
+    <details{% if not a.task %} open{% endif %}><summary>{{ "Search a topic anyway" if a.task else "Search by topic" }}</summary>
+    <form class="find topic" method="post" action="/videos">
+      <label>{{ "Is this the topic? Edit it if not" if a.guess else "Topic" }} <input name="title" required maxlength="100" value="{{ a.guess or '' }}" placeholder="e.g. chain rule"></label>
+      <input type="hidden" name="course" value="{{ a.course }}">
+      <input type="hidden" name="typed" value="1">
+      <button>Search</button>
+    </form>
+    <div class="out" aria-live="polite"></div>
+    </details>
+    {% else %}
     <form class="find" method="post" action="/videos">
       <input type="hidden" name="title" value="{{ a.title }}">
       <input type="hidden" name="course" value="{{ a.course }}">
@@ -33,6 +45,7 @@
       <button class="go">Find videos</button>
     </form>
     <div class="out" aria-live="polite"></div>
+    {% endif %}
   </article>
   {% endfor %}
 {% endif %}

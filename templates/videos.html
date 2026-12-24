@@ -1,6 +1,6 @@
 {% if error %}<p class="err">{{ error }}</p>
-{% elif ask %}<p>This assignment doesn't say what it's about. Type the topic to search for it.</p>
-{% elif not results %}<p>No videos found. Try a different topic.</p>
+{% elif ask %}<p>This assignment doesn't say what it's about. Check or type the topic to search for it.</p>
+{% elif not results %}<p>No close match found. Try a more specific topic.</p>
 {% else %}<p><small>Videos and titles from <a href="https://www.youtube.com" target="_blank" rel="noopener">YouTube</a></small></p>{% endif %}
 {% if results %}<div class="results">
 {% for r in results %}
@@ -16,7 +16,7 @@
 {% if not error %}
 <form class="find topic" method="post" action="/videos">
   <label>{{ "Topic" if ask else "Not what you needed? Search a topic" }}
-    <input name="title" required maxlength="100" placeholder="e.g. chain rule"></label>
+    <input name="title" required maxlength="100" value="{{ guess or '' }}" placeholder="e.g. chain rule"></label>
   <input type="hidden" name="course" value="{{ course }}">
   <input type="hidden" name="typed" value="1">
   <button>Search</button>
