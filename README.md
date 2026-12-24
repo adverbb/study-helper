@@ -4,6 +4,10 @@
 
 **The right minute of the right video for each Canvas assignment.**
 
+**[Open the live app](https://study-helper-dm0s.onrender.com)** · [Try the demo](https://study-helper-dm0s.onrender.com/demo)
+
+<sub>Hosted on a free server, so the first visit can take about a minute to wake up.</sub>
+
 Paste your Canvas calendar link and Study Helper lists what's due in the next 30 days. Pick an assignment and it searches YouTube, splits the results into chapters, ranks every chapter against the assignment, and starts the video there.
 
 ![Study Helper landing page](docs/landing.png)
