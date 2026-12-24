@@ -47,6 +47,11 @@ article h3{margin:0}
 article form{margin-top:12px}
 .out:not(:empty){margin-top:16px;padding-top:4px;border-top:1px solid var(--line)}
 iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:8px}
+.topic{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.topic label{flex:1 1 240px}
+.topic input:not([type]){display:block;width:100%;margin-top:6px}
+.prose h2{font-size:1.3rem;margin:32px 0 8px}
+.prose li{margin:8px 0}
 .pick{display:flex;gap:10px;margin:12px 0}
 .pick input{width:20px;height:20px;flex:none}
 @media(max-width:800px){.hero{grid-template-columns:1fr;gap:36px;padding-top:32px;padding-bottom:48px}.cols{grid-template-columns:1fr;gap:24px}}

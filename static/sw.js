@@ -1,5 +1,5 @@
 // Caches static files and an offline page. Never caches assignments or results.
-const CACHE = 'study-helper-v1';
+const CACHE = 'study-helper-v2';
 const FILES = ['/static/style.css', '/static/app.js', '/static/favicon.svg', '/offline'];
 
 self.addEventListener('install', e => {
