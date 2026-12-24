@@ -26,7 +26,7 @@
     <h3>{{ a.title }}</h3>
     <small>{% if a.course %}{{ a.course }} · {% endif %}due
     {% if a.all_day %}{{ a.due.strftime("%a, %b %d") }}{% else %}<time data-local datetime="{{ a.due.isoformat() }}">{{ a.due.strftime("%a, %b %d, %I:%M %p %Z") }}</time>{% endif %}</small>
-    <form class="find">
+    <form class="find" method="post" action="/videos">
       <input type="hidden" name="title" value="{{ a.title }}">
       <input type="hidden" name="course" value="{{ a.course }}">
       <input type="hidden" name="text" value="{{ a.text }}">
