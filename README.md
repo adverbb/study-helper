@@ -14,7 +14,7 @@ Paste your Canvas calendar link and Study Helper lists what's due in the next 30
 
 ## Features
 
-- **Chapter-level search.** Ranks individual moments inside videos, not just whole videos.
+- **Chapter-level search.** Ranks individual moments inside videos, not just whole videos, and shows the best moment from each.
 - **No account.** The calendar link stays in your browser. The server uses it to load assignments and does not store it.
 - **Five ranking methods.** TF-IDF, BM25, embeddings, hybrid fusion and a cross-encoder reranker, compared with one command.
 - **Keeps working under failure.** If a model fails it drops to BM25. If the YouTube quota runs out it searches results it has already seen.

@@ -11,6 +11,9 @@ from sklearn.metrics.pairwise import cosine_similarity
 
 from youtube import chapters
 
+STOP = set("""a about after all also an and any are as at be been before but by can do each for from get has have
+how i if in into is it its may more must my no not of on one or our out part please should so submit than that the
+their them then there these they this to up us use using was we what when which will with you your""".split())
 METHODS = ("keyword", "bm25", "embed", "hybrid", "rerank")
 
 
@@ -47,8 +50,22 @@ def moments(videos):
     return out
 
 
+def _stem(word):
+    """Light stemming, so insert, inserting and insertion all match."""
+    if word.endswith("s") and not word.endswith("ss") and len(word) > 3:
+        word = word[:-1]
+    for ending in ("ing", "ion", "ed"):
+        if word.endswith(ending) and len(word) - len(ending) >= 3:
+            word = word[:-len(ending)]
+            if word[-1] == word[-2] and word[-1] not in "lsz":  # running -> run
+                word = word[:-1]
+            break
+    return word[:-1] if word.endswith("e") and len(word) > 3 else word
+
+
 def _words(text):
-    return re.findall(r"[a-z0-9+#]+", text.lower())
+    words = re.findall(r"[a-z0-9+#]+", text.lower())
+    return [_stem(w) for w in words if w not in STOP] or words
 
 
 def bm25(query, texts, k1=1.5, b=0.75):
@@ -81,7 +98,7 @@ def fuse(*orders, k=60):
 def rank(query, texts, method):
     """Indices of texts, best first."""
     if method == "keyword":
-        m = TfidfVectorizer(stop_words="english").fit_transform([query] + texts)
+        m = TfidfVectorizer(analyzer=_words).fit_transform([query] + texts)
         return _order(cosine_similarity(m[0], m[1:])[0])
     if method == "bm25":
         return _order(bm25(query, texts))
@@ -99,7 +116,16 @@ def rank(query, texts, method):
     return [head[i] for i in _order(scores)] + tail
 
 
-def top(query, candidates, method, k=3):
+def top(query, candidates, method, k=3, per_video=1):
+    """Best k moments, with at most per_video from any one video."""
     if not candidates:
         return []
-    return [candidates[i] for i in rank(query, [c["text"] for c in candidates], method)[:k]]
+    out, used = [], Counter()
+    for i in rank(query, [c["text"] for c in candidates], method):
+        c = candidates[i]
+        if used[c["video"]] < per_video:
+            used[c["video"]] += 1
+            out.append(c)
+        if len(out) == k:
+            break
+    return out

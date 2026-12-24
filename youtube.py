@@ -10,6 +10,11 @@ API = "https://www.googleapis.com/youtube/v3/"
 STAMP = re.compile(r"^\W*((?:\d{1,2}:)?\d{1,2}:\d{2})\W+(.+?)\s*$", re.M)
 
 
+LABELS = re.compile(r"\b(?:lab|labs|homework|hw|assignment|quiz|exam|midterm|final|worksheet|problem set|discussion|"
+                    r"chapter|ch|section|sec|week|module|unit)\b[\s#:.-]*(?:\d+(?:\.\d+)*)?", re.I)
+TERMS = re.compile(r"\b(?:fall|spring|summer|winter|fa|sp|su|wi)[\s-]*(?:20)?\d{2}\b|\b\d{4,}\b", re.I)
+
+
 class QuotaError(ValueError):
     pass
 
@@ -22,6 +27,13 @@ def chapters(description):
             seconds = seconds * 60 + int(part)
         out.append({"start": seconds, "label": label})
     return out
+
+
+def topic(title, course):
+    """Search words without labels like "Lab 3" or codes like "FA2026-96814"."""
+    def clean(pattern, text):
+        return " ".join(pattern.sub(" ", text).split()).strip(" -:,.")
+    return clean(LABELS, title), clean(TERMS, course)
 
 
 def _get(path, **params):
@@ -38,7 +50,7 @@ def search(query):
     cached = db.get_search(query)
     if cached is not None:
         return cached
-    hits = _get("search", part="id", q=query, type="video", maxResults=8,
+    hits = _get("search", part="id", q=query, type="video", maxResults=25,
                 videoEmbeddable="true", relevanceLanguage="en", safeSearch="strict")
     ids = ",".join(h["id"]["videoId"] for h in hits)
     found = _get("videos", part="snippet", id=ids) if ids else []

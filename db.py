@@ -63,10 +63,13 @@ def put_search(query, videos):
 
 
 def put_moments(moments, vectors):
-    for m, v in zip(moments, vectors):
-        run("INSERT INTO moments VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE "
-            "SET data = excluded.data, embedding = excluded.embedding, at = excluded.at",
-            (f'{m["video"]}:{m["start"]}', json.dumps(m), json.dumps([float(x) for x in v]), int(time.time())))
+    sql = ("INSERT INTO moments VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE "
+           "SET data = excluded.data, embedding = excluded.embedding, at = excluded.at")
+    now = int(time.time())
+    rows = [(f'{m["video"]}:{m["start"]}', json.dumps(m), json.dumps([float(x) for x in v]), now)
+            for m, v in zip(moments, vectors)]
+    with connect() as con:  # one transaction, since a search can store hundreds of rows
+        con.cursor().executemany(sql.replace("?", "%s") if _pg() else sql, rows)
 
 
 def nearest(vector, n=40):

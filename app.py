@@ -52,6 +52,12 @@ def over_limit():
     return False
 
 
+@app.template_filter("clock")
+def clock(seconds):
+    hours, rest = divmod(int(seconds), 3600)
+    return f"{hours}:{rest // 60:02}:{rest % 60:02}" if hours else f"{rest // 60}:{rest % 60:02}"
+
+
 @app.before_request
 def start():
     g.start = time.perf_counter()
@@ -156,8 +162,10 @@ def remember(found):
 @app.post("/videos")
 def videos():
     title, course, text = (request.form.get(k, "")[:1500] for k in ("title", "course", "text"))
-    query = f"{title} {course}".strip()
-    full = f"{query}. {text}"
+    subject, class_name = youtube.topic(title, course)
+    query = f"{subject} {class_name}".strip() or title
+    # The course finds the right videos. Only the assignment itself picks the chapter.
+    full = f"{subject}. {text}".strip(" .") or query
     db.purge()
     try:
         if not os.getenv("YOUTUBE_API_KEY"):
@@ -176,7 +184,7 @@ def videos():
         try:  # search everything seen before
             if os.getenv("RANKER") == "bm25":
                 stored = db.all_moments()
-                found = rank.top(full, stored, "bm25", k=40)
+                found = rank.top(full, stored, "bm25", k=40, per_video=40)
             else:
                 found = db.nearest(rank.embed([full])[0])
         except Exception:

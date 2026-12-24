@@ -15,7 +15,7 @@ def normalize(url):
 def check_url(url):
     p = urlparse(url)
     host = p.hostname or ""
-    allowed = host.endswith(".instructure.com") or host == os.getenv("CANVAS_HOST")
+    allowed = host.endswith(".instructure.com") or (host and host == os.getenv("CANVAS_HOST"))
     if p.scheme != "https" or not allowed or "/feeds/calendars/" not in p.path:
         raise ValueError("That is not a Canvas calendar feed link. "
                          "If your school uses its own domain, set CANVAS_HOST.")
